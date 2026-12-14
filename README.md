@@ -1,0 +1,155 @@
+# Spidy AI — Personal Assistant
+
+> Enterprise-level AI personal assistant combining ChatGPT-style chat, Notion AI productivity features, long-term memory, multi-profile support, and AI-powered automation.
+
+---
+
+## 🚀 Features
+
+| Feature | Description |
+|---|---|
+| 💬 **AI Chat** | Streaming responses, markdown rendering, syntax highlighting |
+| 🧠 **Long-term Memory** | Semantic memory with categories, importance scoring |
+| 👤 **Unlimited Profiles** | Per-profile AI models, system prompts, temperature |
+| 📄 **File Processing** | PDF, DOCX, XLSX, CSV, TXT extraction & summarization |
+| ⚡ **Automation Engine** | Proposals, resumes, invoices, emails, blog posts, LinkedIn |
+| ✅ **Task Manager** | Track tasks with AI-generated results |
+| 🔐 **JWT Auth** | Secure auth with refresh tokens |
+| 🌗 **Dark / Light Mode** | Persisted across sessions |
+| 🐳 **Docker Ready** | One-command deployment |
+
+---
+
+## 🛠️ Tech Stack
+
+**Backend:** Python 3.13+, FastAPI, SQLAlchemy 2 (async), Pydantic v2, OpenAI API, Ollama  
+**Frontend:** React 19, TypeScript, Vite, TailwindCSS v4, Framer Motion, React Query  
+**Database:** SQLite (dev) / PostgreSQL (prod)  
+**DevOps:** Docker, Docker Compose, Nginx
+
+---
+
+## ⚡ Quick Start
+
+### 1. Clone & Setup Backend
+
+```bash
+cd backend
+cp .env.example .env
+# Edit .env with your OpenAI API key and settings
+
+pip install -r requirements.txt
+uvicorn app.main:app --reload --port 8000
+```
+
+### 2. Setup Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 — the frontend proxies `/api` to the backend.
+
+### 3. Docker (Production)
+
+```bash
+cp backend/.env.example backend/.env
+# Edit backend/.env
+
+docker compose up --build -d
+```
+
+Open http://localhost (port 80).
+
+---
+
+## 📁 Project Structure
+
+```
+spidy-ai/
+├── backend/
+│   ├── app/
+│   │   ├── core/          # Config, database, security
+│   │   ├── models/        # SQLAlchemy ORM models
+│   │   ├── schemas/       # Pydantic v2 schemas
+│   │   ├── repositories/  # Data access layer
+│   │   ├── services/      # Business logic (AI, Memory, Files, Automation)
+│   │   ├── routers/       # FastAPI route handlers
+│   │   ├── middleware/    # Logging middleware
+│   │   └── utils/         # Language detection
+│   ├── requirements.txt
+│   └── Dockerfile
+├── frontend/
+│   ├── src/
+│   │   ├── contexts/      # Auth, Theme, Toast
+│   │   ├── layouts/       # Main, Auth
+│   │   ├── pages/         # Dashboard, Chat, Memory, Profiles, Tasks, Docs, Automation, Settings, Logs
+│   │   ├── services/      # Axios API client + streaming
+│   │   ├── components/    # Sidebar + shared components
+│   │   └── types/         # TypeScript interfaces
+│   └── Dockerfile
+└── docker-compose.yml
+```
+
+---
+
+## 🔑 Environment Variables
+
+| Variable | Description | Default |
+|---|---|---|
+| `DATABASE_URL` | SQLite or PostgreSQL connection string | `sqlite+aiosqlite:///./spidy.db` |
+| `SECRET_KEY` | JWT signing key (32+ chars) | **Required** |
+| `AI_PROVIDER` | `openai` or `ollama` | `openai` |
+| `OPENAI_API_KEY` | OpenAI API key | Required for OpenAI |
+| `OLLAMA_BASE_URL` | Ollama server URL | `http://localhost:11434` |
+| `DEFAULT_AI_MODEL` | Default model name | `gpt-3.5-turbo` |
+
+---
+
+## 📡 API Endpoints
+
+| Route | Description |
+|---|---|
+| `POST /api/auth/register` | Register new user |
+| `POST /api/auth/login` | Login, get JWT tokens |
+| `GET /api/auth/me` | Get current user |
+| `GET/POST /api/chat` | List/create chats |
+| `POST /api/chat/{id}/send` | Send message (streaming SSE) |
+| `GET/POST /api/memory` | List/create memories |
+| `POST /api/memory/search` | Semantic memory search |
+| `GET/POST /api/profile` | List/create profiles |
+| `GET/POST /api/tasks` | List/create tasks |
+| `POST /api/tasks/generate` | AI automation generation |
+| `POST /api/files/upload` | Upload & process file |
+| `GET/PATCH /api/settings` | Get/update settings |
+| `GET /api/logs` | View system logs |
+
+Full Swagger docs: http://localhost:8000/docs
+
+---
+
+## 🏗️ Architecture
+
+```
+Frontend (React 19 + Vite)
+    │ HTTP/SSE
+    ▼
+FastAPI (Clean Architecture)
+ ├── Routers (HTTP layer)
+ ├── Services (Business logic)
+ │    ├── AIService (OpenAI/Ollama)
+ │    ├── MemoryService (search + retrieval)
+ │    ├── FileService (multi-format extraction)
+ │    └── AutomationService (document generation)
+ └── Repositories (Data access)
+      └── SQLAlchemy 2 (async)
+           └── SQLite / PostgreSQL
+```
+
+---
+
+## 📄 License
+
+MIT — Built for Upwork & personal productivity.

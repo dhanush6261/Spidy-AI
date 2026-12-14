@@ -1,0 +1,1 @@
+"""Spidy AI — Middleware Package"""
