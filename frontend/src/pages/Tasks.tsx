@@ -5,6 +5,7 @@ import { Plus, CheckSquare, Trash2, Circle, CheckCircle2, Clock, AlertCircle } f
 import { taskApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import type { Task } from '@/types';
+import { MarkdownContent } from '@/components/shared/MarkdownContent';
 
 const STATUS_CONFIG = {
   todo:        { label: 'To Do',       icon: <Circle size={14} />,        badge: 'badge-yellow' },
@@ -208,11 +209,13 @@ export default function TasksPage() {
                             exit={{ height: 0, opacity: 0 }}
                             style={{
                               marginTop: 8, padding: 12, background: 'var(--bg-tertiary)',
-                              borderRadius: 8, fontSize: '0.8rem', color: 'var(--text-secondary)',
-                              whiteSpace: 'pre-wrap', maxHeight: 300, overflowY: 'auto',
+                              borderRadius: 8, maxHeight: 300, overflowY: 'auto',
                             }}
                           >
-                            {task.result}
+                            <MarkdownContent
+                              content={task.result}
+                              style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}
+                            />
                           </motion.div>
                         )}
                       </AnimatePresence>

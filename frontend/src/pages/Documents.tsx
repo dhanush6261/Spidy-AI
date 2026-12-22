@@ -5,6 +5,7 @@ import { Upload, FileText, Trash2, Download, X, Loader2, File } from 'lucide-rea
 import { fileApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import type { Document } from '@/types';
+import { MarkdownContent } from '@/components/shared/MarkdownContent';
 
 const FILE_ICONS: Record<string, string> = {
   pdf: '📄', docx: '📝', xlsx: '📊', csv: '📋', txt: '📃',
@@ -275,9 +276,7 @@ export default function DocumentsPage() {
                   {/* Tab Content */}
                   {activeTab === 'summary' ? (
                     selectedDoc.summary ? (
-                      <p style={{ fontSize: '0.82rem', color: 'var(--text-primary)', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
-                        {selectedDoc.summary}
-                      </p>
+                      <MarkdownContent content={selectedDoc.summary} />
                     ) : (
                       <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
                         No AI summary generated for this document.

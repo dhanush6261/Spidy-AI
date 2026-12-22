@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Zap, Copy, Check, Download, Loader2 } from 'lucide-react';
 import { taskApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
+import { MarkdownContent } from '@/components/shared/MarkdownContent';
 
 interface AutomationTool {
   id: string;
@@ -262,14 +263,17 @@ export default function AutomationPage() {
                         </button>
                       </div>
                     </div>
-                    <div style={{
-                      background: 'var(--bg-tertiary)', borderRadius: 10, padding: 16,
-                      fontSize: '0.82rem', lineHeight: 1.7, color: 'var(--text-primary)',
-                      whiteSpace: 'pre-wrap', maxHeight: 500, overflowY: 'auto',
-                      fontFamily: 'var(--font-mono)',
-                    }}>
-                      {result}
-                    </div>
+                    <MarkdownContent
+                      content={result}
+                      style={{
+                        background: 'var(--bg-tertiary)',
+                        borderRadius: 10,
+                        padding: 16,
+                        lineHeight: 1.7,
+                        maxHeight: 500,
+                        overflowY: 'auto',
+                      }}
+                    />
                   </motion.div>
                 )}
               </AnimatePresence>
