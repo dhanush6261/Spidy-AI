@@ -1,7 +1,7 @@
 // Spidy AI — Dedicated Admin Console Login & Access Request Page
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck, Lock, Mail, Loader2, ArrowLeft, UserCheck } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, Loader2, ArrowLeft, UserCheck, Eye, EyeOff } from 'lucide-react';
 import { adminApi } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -14,6 +14,7 @@ export default function AdminLogin() {
   const [mode, setMode] = useState<'login' | 'request'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPwd, setShowPwd] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -116,15 +117,36 @@ export default function AdminLogin() {
           <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 }}>
             Password
           </label>
-          <input
-            type="password"
-            className="input"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            id="admin-password"
-          />
+          <div style={{ position: 'relative' }}>
+            <input
+              type={showPwd ? 'text' : 'password'}
+              className="input"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              id="admin-password"
+              style={{ paddingRight: 44 }}
+            />
+            <button
+              type="button"
+              aria-label={showPwd ? 'Hide password' : 'Show password'}
+              onClick={() => setShowPwd((v) => !v)}
+              style={{
+                position: 'absolute',
+                right: 12,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                color: 'var(--text-muted)',
+                display: 'flex',
+              }}
+            >
+              {showPwd ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
         </div>
 
         <button
