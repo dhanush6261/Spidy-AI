@@ -432,6 +432,10 @@ body {
   display: none;
 }
 
+.mobile-chat-btn {
+  display: none;
+}
+
 @media (max-width: 768px) {
   :root { --sidebar-w: 0px; }
   .mobile-topbar { display: flex; }
@@ -479,5 +483,28 @@ body {
     padding: 12px 14px !important;
     flex-wrap: wrap;
     gap: 10px;
+  }
+
+  .chat-shell {
+    height: calc(100dvh - 57px) !important;
+    position: relative;
+  }
+  .chat-list-panel {
+    position: fixed;
+    top: 57px;
+    left: 0;
+    bottom: 0;
+    width: 260px !important;
+    height: auto !important;
+    z-index: 80;
+    transform: translateX(-100%);
+    transition: transform 0.25s ease;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.35);
+  }
+  .chat-list-panel.open {
+    transform: translateX(0);
+  }
+  .mobile-chat-btn {
+    display: inline-flex;
   }
 }

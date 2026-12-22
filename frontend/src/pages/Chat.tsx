@@ -161,22 +161,27 @@ function MessageBubble({
 function ChatList({
   chats,
   activeChatId,
+  mobileOpen,
   onSelect,
   onNew,
   onDelete,
 }: {
   chats: ChatListItem[];
   activeChatId?: string;
+  mobileOpen?: boolean;
   onSelect: (id: string) => void;
   onNew: () => void;
   onDelete: (id: string) => void;
 }) {
   return (
-    <div style={{
-      width: 240, borderRight: '1px solid var(--border)',
-      display: 'flex', flexDirection: 'column', height: '100%',
-      background: 'var(--bg-secondary)',
-    }}>
+    <div
+      className={`chat-list-panel ${mobileOpen ? 'open' : ''}`}
+      style={{
+        width: 240, borderRight: '1px solid var(--border)',
+        display: 'flex', flexDirection: 'column', height: '100%',
+        background: 'var(--bg-secondary)',
+      }}
+    >
       <div style={{ padding: '16px 12px 12px' }}>
         <button className="btn-primary" onClick={onNew} style={{ width: '100%', justifyContent: 'center' }}>
           <Plus size={16} /> New Chat
@@ -227,6 +232,7 @@ export default function ChatPage() {
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
+  const [mobileListOpen, setMobileListOpen] = useState(false);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -356,27 +362,50 @@ export default function ChatPage() {
   };
 
   return (
-    <div style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+    <div className="chat-shell" style={{ display: 'flex', height: '100vh', overflow: 'hidden' }}>
+      {mobileListOpen && (
+        <div
+          className="mobile-backdrop"
+          style={{ zIndex: 75 }}
+          onClick={() => setMobileListOpen(false)}
+        />
+      )}
       {/* Chat List Sidebar */}
       <ChatList
         chats={chats}
         activeChatId={chatId}
-        onSelect={(id) => navigate(`/chat/${id}`)}
-        onNew={handleNewChat}
+        mobileOpen={mobileListOpen}
+        onSelect={(id) => {
+          setMobileListOpen(false);
+          navigate(`/chat/${id}`);
+        }}
+        onNew={() => {
+          setMobileListOpen(false);
+          handleNewChat();
+        }}
         onDelete={handleDeleteChat}
       />
 
       {/* Main Chat Area */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         {/* Header */}
         <div style={{
-          padding: '14px 20px',
+          padding: '12px 16px',
           borderBottom: '1px solid var(--border)',
           display: 'flex',
           alignItems: 'center',
-          gap: 12,
+          gap: 10,
           background: 'var(--bg-primary)',
         }}>
+          <button
+            type="button"
+            className="btn-ghost mobile-chat-btn"
+            style={{ padding: '6px 8px', fontSize: '0.78rem' }}
+            onClick={() => setMobileListOpen((v) => !v)}
+            aria-label="Toggle conversations"
+          >
+            <MessageSquare size={16} /> Chats
+          </button>
           <div className="avatar" style={{ background: 'linear-gradient(135deg, var(--accent), #ec4899)', color: 'white' }}>
             <Bot size={18} />
           </div>
