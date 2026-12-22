@@ -115,7 +115,9 @@ export default function AutomationPage() {
   const [activeTool, setActiveTool] = useState<AutomationTool | null>(null);
   const [params, setParams] = useState<Record<string, string>>({});
   const [result, setResult] = useState('');
+  const [generatedTaskId, setGeneratedTaskId] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [exportingDocx, setExportingDocx] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const handleGenerate = async () => {
@@ -125,6 +127,7 @@ export default function AutomationPage() {
 
     setGenerating(true);
     setResult('');
+    setGeneratedTaskId(null);
     try {
       const { data } = await taskApi.generate(
         activeTool.id,
@@ -132,6 +135,7 @@ export default function AutomationPage() {
         `${activeTool.label} — ${new Date().toLocaleDateString()}`
       );
       setResult(data.result ?? '');
+      setGeneratedTaskId(data.id);
       showToast('Generated successfully!', 'success');
     } catch (err: any) {
       showToast(err?.response?.data?.detail ?? 'Generation failed', 'error');
@@ -153,6 +157,24 @@ export default function AutomationPage() {
     a.download = `${activeTool?.id ?? 'output'}-${Date.now()}.md`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadDocx = async () => {
+    if (!generatedTaskId) return;
+    setExportingDocx(true);
+    try {
+      const { data } = await taskApi.exportDocx(generatedTaskId);
+      const url = URL.createObjectURL(data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${activeTool?.id ?? 'document'}-${Date.now()}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      showToast('Failed to export Word document', 'error');
+    } finally {
+      setExportingDocx(false);
+    }
   };
 
   return (
@@ -259,8 +281,19 @@ export default function AutomationPage() {
                           {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
                         </button>
                         <button className="btn-ghost" onClick={handleDownload} style={{ fontSize: '0.75rem' }}>
-                          <Download size={14} /> Download
+                          <Download size={14} /> .md
                         </button>
+                        {generatedTaskId && (
+                          <button
+                            className="btn-primary"
+                            onClick={handleDownloadDocx}
+                            disabled={exportingDocx}
+                            style={{ fontSize: '0.75rem', padding: '6px 10px' }}
+                          >
+                            {exportingDocx ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+                            Word (.docx)
+                          </button>
+                        )}
                       </div>
                     </div>
                     <MarkdownContent

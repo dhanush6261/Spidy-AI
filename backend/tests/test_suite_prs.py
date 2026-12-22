@@ -318,3 +318,48 @@ async def test_new_user_inherits_configured_ai_defaults(client: AsyncClient):
         assert body["ai_provider"] == "openai"
         assert body["default_model"] == "openai/gpt-oss-120b"
 
+
+@pytest.mark.asyncio
+async def test_task_docx_export_generates_valid_word_document(client: AsyncClient):
+    import io
+    from docx import Document as WordDocument
+
+    token, _ = await _register_user(client)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    sample_invoice = (
+        "# INVOICE\n\n"
+        "**Invoice #:** INV-101\n\n"
+        "| # | Description | Qty | Unit Price | Line Total |\n"
+        "|---|---|---|---|---|\n"
+        "| 1 | AI Engineering | 1 | $1,000.00 | $1,000.00 |\n\n"
+        "## Summary\n"
+        "- **Total Amount Due:** $1,000.00\n"
+    )
+    with patch.object(AIService, "chat", new=AsyncMock(return_value=sample_invoice)):
+        created = await client.post(
+            "/api/tasks/generate",
+            headers=headers,
+            json={
+                "title": "Invoice INV-101",
+                "task_type": "invoice",
+                "params": {"invoice_number": "INV-101"},
+            },
+        )
+    assert created.status_code == 201
+    task_id = created.json()["id"]
+
+    # Unauthenticated export rejected
+    assert (await client.get(f"/api/tasks/{task_id}/export?format=docx")).status_code == 401
+
+    res = await client.get(f"/api/tasks/{task_id}/export?format=docx", headers=headers)
+    assert res.status_code == 200
+    assert res.content.startswith(b"PK")
+    assert "wordprocessingml.document" in res.headers["content-type"]
+
+    doc = WordDocument(io.BytesIO(res.content))
+    assert any("INVOICE" in p.text for p in doc.paragraphs)
+    assert len(doc.tables) == 1
+    assert doc.tables[0].cell(1, 1).text == "AI Engineering"
+
+

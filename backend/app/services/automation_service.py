@@ -42,9 +42,9 @@ Guidelines:
 """
 
 _RESUME_PROMPT = """
-You are an expert resume writer.
+You are an expert ATS (Applicant Tracking System) resume writer.
 
-Create a professional resume for:
+Create a clean, single-column, ATS-friendly resume for:
 Name: {name}
 Target Role: {target_role}
 Experience: {experience}
@@ -52,31 +52,34 @@ Skills: {skills}
 Education: {education}
 Achievements: {achievements}
 
-Format it with clear sections:
-- Professional Summary
-- Skills
-- Work Experience
-- Education
-- Key Achievements
-
-Use action verbs. Be concise and impactful. Output in clean Markdown.
+Strict formatting rules (for Word .docx and ATS parsing):
+- Start with `# {name}` followed by a single line with `{target_role}`
+- Use ONLY standard ATS section headings (`## Professional Summary`, `## Technical Skills`, `## Work Experience`, `## Education`, `## Key Achievements`)
+- Do NOT use Markdown tables, emojis, icons, or HTML tags like `<br>`
+- Use `- ` bullet points with strong action verbs and measurable impact
+- Keep it clean, concise, and ready to open in Microsoft Word
 """
 
 _INVOICE_PROMPT = """
-Create a professional invoice in Markdown format:
+Create a corporate, work-professional invoice in clean Markdown format:
 
 Invoice #: {invoice_number}
 Date: {date}
-Client: {client_name}
-From: {freelancer_name}
+Client (Bill To): {client_name}
+From (Provider): {freelancer_name}
 
-Services:
+Services Rendered:
 {services}
 
 Payment Terms: {payment_terms}
-Bank/Payment Details: {payment_details}
+Bank / Payment Details: {payment_details}
 
-Include a professional thank-you note at the bottom.
+Strict formatting rules:
+- Start with `# INVOICE` and a clean metadata block (`**Invoice #:**`, `**Date:**`, `**From:**`, `**Bill To:**`)
+- Put line items in a single clean Markdown table: `| # | Description | Qty / Hours | Unit Price | Line Total |`
+- Follow with `## Summary` containing `**Subtotal:**`, `**Tax (0%):**`, and `**Total Amount Due:**`
+- Add `## Payment Details` with terms and bank/UPI/PayPal details, plus a short professional closing note
+- Do NOT use HTML tags like `<br>`
 """
 
 _MEETING_NOTES_PROMPT = """

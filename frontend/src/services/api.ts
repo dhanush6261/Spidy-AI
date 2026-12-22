@@ -273,6 +273,9 @@ export const taskApi = {
 
   update: (id: string, data: Partial<Task>) => api.patch<Task>(`/tasks/${id}`, data),
 
+  exportDocx: (id: string) =>
+    api.get(`/tasks/${id}/export`, { params: { format: 'docx' }, responseType: 'blob' }),
+
   delete: (id: string) => api.delete(`/tasks/${id}`),
 };
 

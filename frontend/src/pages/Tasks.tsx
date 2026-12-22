@@ -1,7 +1,7 @@
 // Spidy AI — Tasks Page
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, CheckSquare, Trash2, Circle, CheckCircle2, Clock, AlertCircle } from 'lucide-react';
+import { Plus, CheckSquare, Trash2, Circle, CheckCircle2, Clock, AlertCircle, Download } from 'lucide-react';
 import { taskApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import type { Task } from '@/types';
@@ -194,13 +194,34 @@ export default function TasksPage() {
                   {/* Result preview for AI tasks */}
                   {task.result && (
                     <div style={{ marginTop: 10 }}>
-                      <button
-                        className="btn-ghost"
-                        onClick={() => setExpanded(expanded === task.id ? null : task.id)}
-                        style={{ fontSize: '0.75rem' }}
-                      >
-                        {expanded === task.id ? '▲ Hide result' : '▼ View AI result'}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <button
+                          className="btn-ghost"
+                          onClick={() => setExpanded(expanded === task.id ? null : task.id)}
+                          style={{ fontSize: '0.75rem' }}
+                        >
+                          {expanded === task.id ? '▲ Hide result' : '▼ View AI result'}
+                        </button>
+                        <button
+                          className="btn-ghost"
+                          onClick={async () => {
+                            try {
+                              const { data } = await taskApi.exportDocx(task.id);
+                              const url = URL.createObjectURL(data);
+                              const a = document.createElement('a');
+                              a.href = url;
+                              a.download = `${task.task_type || 'document'}.docx`;
+                              a.click();
+                              URL.revokeObjectURL(url);
+                            } catch {
+                              showToast('Failed to export Word document', 'error');
+                            }
+                          }}
+                          style={{ fontSize: '0.75rem' }}
+                        >
+                          <Download size={13} /> Word (.docx)
+                        </button>
+                      </div>
                       <AnimatePresence>
                         {expanded === task.id && (
                           <motion.div

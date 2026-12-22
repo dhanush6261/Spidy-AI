@@ -4,9 +4,10 @@ CRUD and automation generation endpoints.
 """
 from __future__ import annotations
 
-from typing import Annotated
+import re
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -17,6 +18,7 @@ from app.routers.auth import get_current_user
 from app.schemas.task import AutomationGenerateRequest, TaskCreate, TaskOut, TaskUpdate
 from app.services.ai_service import AIService, AIServiceError
 from app.services.automation_service import AutomationService
+from app.services.export_service import export_markdown_to_docx
 
 router = APIRouter()
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -34,7 +36,7 @@ async def create_task(
     await db.flush()
     await db.refresh(task)
     from app.routers.logs import write_log
-    await write_log(db, user_id=current_user.id, category="task", action="automation_generated", detail=task_type, status_code=201)
+    await write_log(db, user_id=current_user.id, category="task", action="created", detail=task.task_type, status_code=201)
     return TaskOut.model_validate(task)
 
 
@@ -92,7 +94,7 @@ async def generate_automation(
     await db.flush()
     await db.refresh(task)
     from app.routers.logs import write_log
-    await write_log(db, user_id=current_user.id, category="task", action="automation_generated", detail=task_type, status_code=201)
+    await write_log(db, user_id=current_user.id, category="task", action="created", detail=task.task_type, status_code=201)
     return TaskOut.model_validate(task)
 
 
@@ -173,3 +175,39 @@ async def delete_task(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
     task.is_deleted = True
     await db.flush()
+
+
+@router.get("/{task_id}/export")
+async def export_task(
+    task_id: str,
+    current_user: CurrentUser,
+    format: Literal["docx"] = Query("docx"),
+    db: AsyncSession = Depends(get_db),
+):
+    """Export a generated AI task result as a formatted Microsoft Word (.docx) file."""
+    stmt = select(Task).where(
+        Task.id == task_id,
+        Task.user_id == current_user.id,
+        Task.is_deleted == False,  # noqa: E712
+    )
+    result = await db.execute(stmt)
+    task = result.scalar_one_or_none()
+    if not task:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
+    if not task.result:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Task has no content to export")
+
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]+", "_", task.title).strip("_") or task.task_type
+    if format == "docx":
+        docx_bytes = export_markdown_to_docx(
+            task.title,
+            task.result,
+            task_type=task.task_type,
+        )
+        return Response(
+            content=docx_bytes,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={
+                "Content-Disposition": f'attachment; filename="{safe_name}.docx"',
+            },
+        )
