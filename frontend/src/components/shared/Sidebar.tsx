@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Bot, LayoutDashboard, MessageSquare, Brain, User2,
   CheckSquare, FileText, Zap, Settings, ScrollText,
-  LogOut, Sun, Moon, ChevronLeft, Menu, ShieldCheck,
+  LogOut, Sun, Moon, ChevronLeft, Menu,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -146,25 +146,6 @@ export default function Sidebar({
             </AnimatePresence>
           </NavLink>
         ))}
-
-        {user?.is_admin && (
-          <NavLink
-            to="/admin"
-            onClick={onCloseMobile}
-            className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}
-            style={{ justifyContent: collapsed ? 'center' : 'flex-start' }}
-            title={collapsed ? 'Admin Console' : undefined}
-          >
-            <span style={{ flexShrink: 0 }}><ShieldCheck size={18} /></span>
-            <AnimatePresence>
-              {!collapsed && (
-                <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  Admin Console
-                </motion.span>
-              )}
-            </AnimatePresence>
-          </NavLink>
-        )}
 
         {/* Theme Toggle */}
         <button

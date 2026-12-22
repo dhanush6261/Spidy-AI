@@ -2,11 +2,12 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { AuthProvider } from '@/contexts/AuthContext';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import MainLayout from '@/layouts/MainLayout';
 import AuthLayout from '@/layouts/AuthLayout';
+import AdminLayout from '@/layouts/AdminLayout';
 
 const Login = lazy(() => import('@/pages/Auth/Login'));
 const Register = lazy(() => import('@/pages/Auth/Register'));
@@ -24,13 +25,6 @@ const LogsPage = lazy(() => import('@/pages/Logs'));
 const AdminLogin = lazy(() => import('@/pages/Admin/AdminLogin'));
 const AdminDashboard = lazy(() => import('@/pages/Admin/AdminDashboard'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
-
-function AdminRoute({ children }: { children: React.ReactNode }) {
-  const { user, isLoading } = useAuth();
-  if (isLoading) return <RouteLoader />;
-  if (!user?.is_admin) return <Navigate to="/admin/login" replace />;
-  return <>{children}</>;
-}
 
 function RouteLoader() {
   return (
@@ -80,14 +74,11 @@ export default function App() {
                   <Route path="/automation" element={<AutomationPage />} />
                   <Route path="/settings"   element={<SettingsPage />} />
                   <Route path="/logs"       element={<LogsPage />} />
-                  <Route
-                    path="/admin"
-                    element={
-                      <AdminRoute>
-                        <AdminDashboard />
-                      </AdminRoute>
-                    }
-                  />
+                </Route>
+
+                {/* Dedicated Isolated Admin Console */}
+                <Route element={<AdminLayout />}>
+                  <Route path="/admin" element={<AdminDashboard />} />
                 </Route>
 
                 {/* 404 */}
