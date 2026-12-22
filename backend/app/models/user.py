@@ -4,9 +4,10 @@ Stores registered user accounts with hashed passwords and profile metadata.
 """
 from __future__ import annotations
 
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import String, Text
+from sqlalchemy import DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseModel
@@ -34,6 +35,8 @@ class User(BaseModel):
     is_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
     is_admin: Mapped[bool] = mapped_column(default=False, nullable=False)
     admin_request_status: Mapped[str] = mapped_column(String(20), default="none", nullable=False)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
 
     # ── Relationships ────────────────────────────────────────────────────────

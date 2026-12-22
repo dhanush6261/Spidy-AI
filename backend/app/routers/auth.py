@@ -119,15 +119,83 @@ async def _validate_active_token(
     return payload
 
 
-async def _issue_token_pair(db: AsyncSession, user: User) -> TokenResponse:
+async def _issue_token_pair(
+    db: AsyncSession,
+    user: User,
+    *,
+    access_expires_delta: timedelta | None = None,
+    extra_claims: dict | None = None,
+) -> TokenResponse:
     tv = await _get_token_version(db, user.id)
-    access_token = create_access_token(user.id, extra_claims={"tv": tv})
+    claims = {"tv": tv, **(extra_claims or {})}
+    access_token = create_access_token(
+        user.id,
+        extra_claims=claims,
+        expires_delta=access_expires_delta,
+    )
     refresh_token = create_refresh_token(user.id, extra_claims={"tv": tv})
     return TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,
         user=UserOut.model_validate(user),
     )
+
+
+async def _verify_login_with_lockout(
+    db: AsyncSession,
+    email: str,
+    password: str,
+) -> User:
+    """Authenticate user credentials with persistent 5-attempt / 15-minute brute-force lockout."""
+    repo = UserRepository(db)
+    user = await repo.get_by_email(email)
+    now = datetime.now(timezone.utc)
+
+    if user and user.locked_until:
+        locked_until = user.locked_until
+        if locked_until.tzinfo is None:
+            locked_until = locked_until.replace(tzinfo=timezone.utc)
+        if locked_until > now:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Account temporarily locked due to too many failed attempts. Try again in 15 minutes.",
+            )
+        user.locked_until = None
+        user.failed_login_attempts = 0
+
+    if not user or not verify_password(password, user.password_hash):
+        if user:
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= 5:
+                user.locked_until = now + timedelta(minutes=15)
+                from app.routers.logs import write_log
+
+                await write_log(
+                    db,
+                    user_id=user.id,
+                    level="warning",
+                    category="auth",
+                    action="account_locked",
+                    detail=user.email,
+                    status_code=429,
+                )
+            await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid email or password",
+        )
+
+    if user.failed_login_attempts or user.locked_until:
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        await db.flush()
+
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Account is disabled. Please contact support.",
+        )
+    return user
 
 
 # ── Auth Dependency ──────────────────────────────────────────────────────────
@@ -236,20 +304,7 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ):
     """Authenticate a user and return JWT access + refresh tokens."""
-    repo = UserRepository(db)
-    user = await repo.get_by_email(payload.email)
-
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
-
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is disabled. Please contact support.",
-        )
+    user = await _verify_login_with_lockout(db, payload.email, payload.password)
 
     await _apply_configured_admin_role(db, user)
     logger.info("User logged in: %s", user.email)

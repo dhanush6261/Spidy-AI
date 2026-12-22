@@ -422,3 +422,33 @@ async def test_admin_portal_rbac_approvals_analytics_and_delete(client: AsyncCli
     logs = await client.get("/api/admin/logs?category=admin", headers=adm_headers)
     assert logs.status_code == 200
     assert any(l["action"] == "admin_user_deleted" for l in logs.json())
+
+
+@pytest.mark.asyncio
+async def test_login_bruteforce_lockout_and_cache_control(client: AsyncClient):
+    from unittest.mock import patch
+    from app.core.config import settings as app_settings
+
+    admin_email = f"lock_{uuid.uuid4().hex[:8]}@example.com"
+    with patch.object(app_settings, "ADMIN_EMAIL", admin_email):
+        reg = await client.post(
+            "/api/auth/register",
+            json={"name": "Lock Admin", "email": admin_email, "password": "Password123"},
+        )
+        assert reg.status_code == 201
+
+    # 5 wrong password attempts on /api/admin/login lock the account
+    for _ in range(5):
+        bad = await client.post(
+            "/api/admin/login",
+            json={"email": admin_email, "password": "WrongPassword999"},
+        )
+        assert bad.status_code == 401
+        assert bad.headers.get("Cache-Control") == "no-store"
+
+    # Even the correct password is blocked with 429 during lockout
+    locked = await client.post(
+        "/api/admin/login",
+        json={"email": admin_email, "password": "Password123"},
+    )
+    assert locked.status_code == 429

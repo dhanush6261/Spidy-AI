@@ -105,6 +105,12 @@ async def create_all_tables() -> None:
             await conn.execute(
                 text("ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_request_status VARCHAR(20) NOT NULL DEFAULT 'none'")
             )
+            await conn.execute(
+                text("ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0")
+            )
+            await conn.execute(
+                text("ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMPTZ")
+            )
         elif dialect == "sqlite":
             cols = (await conn.execute(text("PRAGMA table_info(users)"))).fetchall()
             col_names = {row[1] for row in cols}
@@ -115,4 +121,12 @@ async def create_all_tables() -> None:
             if "admin_request_status" not in col_names:
                 await conn.execute(
                     text("ALTER TABLE users ADD COLUMN admin_request_status VARCHAR(20) NOT NULL DEFAULT 'none'")
+                )
+            if "failed_login_attempts" not in col_names:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0")
+                )
+            if "locked_until" not in col_names:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN locked_until DATETIME")
                 )

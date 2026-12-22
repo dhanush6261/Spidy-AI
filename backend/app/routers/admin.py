@@ -5,7 +5,7 @@ user management (suspend/activate/promote/delete), and global audit logs.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -14,7 +14,6 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.security import verify_password
 from app.models.chat import Chat, Message
 from app.models.document import Document
 from app.models.log import Log
@@ -27,6 +26,7 @@ from app.routers.auth import (
     _apply_configured_admin_role,
     _bump_token_version,
     _issue_token_pair,
+    _verify_login_with_lockout,
 )
 from app.schemas.auth import TokenResponse, UserLogin
 
@@ -64,19 +64,8 @@ class AdminUserOut(BaseModel):
 
 @router.post("/login", response_model=TokenResponse)
 async def admin_login(payload: UserLogin, db: AsyncSession = Depends(get_db)):
-    """Dedicated Admin Portal login — rejects non-admin accounts with 403."""
-    repo = UserRepository(db)
-    user = await repo.get_by_email(payload.email)
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is suspended",
-        )
+    """Dedicated Admin Portal login with brute-force lockout & 15-minute session TTL."""
+    user = await _verify_login_with_lockout(db, payload.email, payload.password)
     await _apply_configured_admin_role(db, user)
     if not user.is_admin:
         from app.routers.logs import write_log
@@ -106,7 +95,12 @@ async def admin_login(payload: UserLogin, db: AsyncSession = Depends(get_db)):
         detail=user.email,
         status_code=200,
     )
-    return await _issue_token_pair(db, user)
+    return await _issue_token_pair(
+        db,
+        user,
+        access_expires_delta=timedelta(minutes=15),
+        extra_claims={"scope": "admin"},
+    )
 
 
 @router.post("/request-access", status_code=status.HTTP_200_OK)
@@ -115,13 +109,7 @@ async def request_admin_access(
     db: AsyncSession = Depends(get_db),
 ):
     """Allow a verified account to submit an Admin Approval Request."""
-    repo = UserRepository(db)
-    user = await repo.get_by_email(payload.email)
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password",
-        )
+    user = await _verify_login_with_lockout(db, payload.email, payload.password)
     if user.is_admin:
         return {"message": "This account already has admin privileges.", "status": "approved"}
 
