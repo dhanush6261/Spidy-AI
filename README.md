@@ -1,22 +1,24 @@
-# Spidy AI — Personal Assistant
+# Spidy AI — Enterprise AI Assistant & Automation Platform
 
-> Enterprise-level AI personal assistant combining ChatGPT-style chat, Notion AI productivity features, long-term memory, multi-profile support, and AI-powered automation.
+> Production-grade full-stack AI assistant combining streaming chat, profile-isolated long-term memory, PDF/DOCX parsing, **Microsoft Word (`.docx`) ATS Resume & Invoice export**, **6-digit Email/SMS OTP**, **brute-force & encryption-at-rest security**, and an **isolated Enterprise Admin Console**.
+
+🌐 **Live User App:** https://spidy-ai-seven.vercel.app/  
+🛡️ **Admin Console:** https://spidy-ai-seven.vercel.app/admin/login
 
 ---
 
-## 🚀 Features
+## 🚀 Key Features
 
-| Feature | Description |
+| Module | Capabilities |
 |---|---|
-| 💬 **AI Chat** | Streaming responses, markdown rendering, syntax highlighting |
-| 🧠 **Long-term Memory** | Semantic memory with categories, importance scoring |
-| 👤 **Unlimited Profiles** | Per-profile AI models, system prompts, temperature |
-| 📄 **File Processing** | PDF, DOCX, XLSX, CSV, TXT extraction & summarization |
-| ⚡ **Automation Engine** | Proposals, resumes, invoices, emails, blog posts, LinkedIn |
-| ✅ **Task Manager** | Track tasks with AI-generated results |
-| 🔐 **JWT Auth** | Secure auth with refresh tokens |
-| 🌗 **Dark / Light Mode** | Persisted across sessions |
-| 🐳 **Docker Ready** | One-command deployment |
+| 💬 **Streaming AI Chat** | Real-time SSE JSON streaming, GFM Markdown + code blocks, mobile slide-over drawer |
+| 🧠 **Profile-Isolated Memory** | Keyword-relevance memory retrieval per profile + shared global memories |
+| 👤 **Multi-Profile & Custom Models** | Per-profile model, provider (Groq / OpenAI / Gemini / Ollama), temperature & system prompt |
+| 📄 **Document Intelligence** | PDF, DOCX, XLSX, CSV, TXT magic-byte validation, text extraction & formatted AI summaries |
+| ⚡ **Automation + Word (`.docx`)** | ATS-friendly Resumes, Corporate Invoices (with tables), Upwork Proposals, Emails & Blogs — 1-click `.docx` export |
+| 🛡️ **Enterprise Admin Console** | Separate `/admin` portal with KPIs, User Governance, Admin Approval Queue, Delete/Suspend & Audit Logs |
+| 🔐 **Production Security** | JWT rotation & revocation, Fernet DB encryption at rest, 5-attempt brute-force lockout, 6-digit Email/SMS OTP, security headers |
+| 📱 **Responsive & Tested** | Mobile-ready layouts (`<= 768px`), Dark/Light themes, **17 backend pytest + 4 frontend Vitest** automated tests via GitHub Actions |
 
 ---
 
