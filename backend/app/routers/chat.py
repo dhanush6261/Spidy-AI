@@ -5,6 +5,7 @@ auto-titling, and conversation history management.
 """
 from __future__ import annotations
 
+import json
 import logging
 from typing import Annotated
 
@@ -25,7 +26,7 @@ from app.schemas.chat import (
     MessageOut,
     SendMessageRequest,
 )
-from app.services.ai_service import AIService
+from app.services.ai_service import AIService, AIServiceError
 from app.services.memory_service import MemoryService
 
 logger = logging.getLogger(__name__)
@@ -48,18 +49,8 @@ async def _get_profile(db: AsyncSession, profile_id: str, user_id: str) -> Profi
 
 
 def _build_ai_service(profile: Profile | None, user_setting=None) -> AIService:
-    """Instantiate AIService from profile preferences or user settings."""
-    if profile:
-        return AIService(
-            provider=profile.ai_provider,
-            model=profile.model,
-            temperature=profile.temperature,
-            max_tokens=profile.max_tokens,
-            api_key=getattr(user_setting, "openai_api_key", None),
-        )
-    return AIService(
-        api_key=getattr(user_setting, "openai_api_key", None) if user_setting else None,
-    )
+    """Instantiate AIService from profile preferences and user settings."""
+    return AIService.from_user_context(profile=profile, setting=user_setting)
 
 
 # ── Chat CRUD ─────────────────────────────────────────────────────────────────
@@ -71,6 +62,11 @@ async def create_chat(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new empty chat session."""
+    if payload.profile_id is not None:
+        profile = await _get_profile(db, payload.profile_id, current_user.id)
+        if not profile:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
+
     repo = ChatRepository(db)
     chat = await repo.create(
         user_id=current_user.id,
@@ -160,12 +156,12 @@ async def send_message(
     )
     user_setting = setting_result.scalar_one_or_none()
 
-    # Build conversation history
+    # Build bounded conversation history (last 20 non-error messages)
     history = [
         {"role": msg.role, "content": msg.content}
         for msg in chat.messages
         if not msg.is_error
-    ]
+    ][-20:]
 
     # Memory context injection
     mem_service = MemoryService(db)
@@ -182,11 +178,16 @@ async def send_message(
         )
 
     ai = _build_ai_service(profile, user_setting)
+    should_auto_title = len(chat.messages) == 0 and (
+        user_setting.auto_title if user_setting else True
+    )
 
     # ── Streaming response ────────────────────────────────────────────────────
     if payload.stream:
         async def event_generator():
             collected: list[str] = []
+            had_error = False
+            error_text: str | None = None
             try:
                 async for chunk in ai.stream_chat(
                     [*history, {"role": "user", "content": payload.content}],
@@ -195,23 +196,30 @@ async def send_message(
                     user_message=payload.content,
                 ):
                     collected.append(chunk)
-                    yield f"data: {chunk}\n\n"
+                    yield f"data: {json.dumps({'delta': chunk})}\n\n"
+            except AIServiceError as exc:
+                had_error = True
+                error_text = str(exc)
+                yield f"data: {json.dumps({'error': error_text})}\n\n"
             except Exception as exc:
+                had_error = True
                 logger.exception("Streaming error: %s", exc)
-                yield f"data: ⚠️ Error: {exc}\n\n"
+                error_text = f"⚠️ Error: {exc}"
+                yield f"data: {json.dumps({'error': error_text})}\n\n"
             finally:
                 yield "data: [DONE]\n\n"
 
-            # Persist messages in background after stream ends
-            full_response = "".join(collected)
-            background_tasks.add_task(
-                _persist_exchange,
-                db_url=str(db.get_bind().url) if hasattr(db.get_bind(), 'url') else None,
-                chat_id=chat_id,
-                user_content=payload.content,
-                assistant_content=full_response,
-                model=ai.model,
-            )
+                full_response = error_text if had_error and error_text else "".join(collected)
+                if full_response or had_error:
+                    await _persist_exchange(
+                        chat_id=chat_id,
+                        user_content=payload.content,
+                        assistant_content=full_response or "⚠️ Empty response",
+                        model=ai.model,
+                        is_error=had_error,
+                    )
+                if should_auto_title and not had_error:
+                    await _auto_title_bg(chat_id, ai, payload.content)
 
         return StreamingResponse(
             event_generator(),
@@ -223,18 +231,27 @@ async def send_message(
         )
 
     # ── Non-streaming response ────────────────────────────────────────────────
-    response_text = await ai.chat(
-        [*history, {"role": "user", "content": payload.content}],
-        system_prompt=system_prompt,
-        memory_context=memory_context,
-        user_message=payload.content,
-    )
+    is_error = False
+    try:
+        response_text = await ai.chat(
+            [*history, {"role": "user", "content": payload.content}],
+            system_prompt=system_prompt,
+            memory_context=memory_context,
+            user_message=payload.content,
+        )
+    except AIServiceError as exc:
+        is_error = True
+        response_text = str(exc)
+
+    user_tokens = max(1, len(payload.content.split()))
+    assistant_tokens = max(1, len(response_text.split())) if not is_error else 0
 
     # Save user message
     await repo.add_message(
         chat_id=chat_id,
         role="user",
         content=payload.content,
+        tokens=user_tokens,
         model=ai.model,
     )
     # Save assistant message
@@ -242,41 +259,60 @@ async def send_message(
         chat_id=chat_id,
         role="assistant",
         content=response_text,
+        tokens=assistant_tokens,
         model=ai.model,
+        is_error=is_error,
     )
+    await repo.update_chat_tokens(chat_id, user_tokens + assistant_tokens)
 
-    # Auto-title on first message
-    if len(chat.messages) == 0:
-        background_tasks.add_task(_auto_title, repo, chat_id, ai, payload.content)
+    # Auto-title on first message (using standalone DB context)
+    if should_auto_title and not is_error:
+        background_tasks.add_task(_auto_title_bg, chat_id, ai, payload.content)
 
     return MessageOut.model_validate(assistant_msg)
 
 
 async def _persist_exchange(
-    db_url: str | None,
+    *,
     chat_id: str,
     user_content: str,
     assistant_content: str,
     model: str,
+    is_error: bool = False,
 ) -> None:
-    """Background task: persist both messages after streaming completes."""
+    """Persist user + assistant exchange in an isolated DB session."""
     from app.core.database import get_db_context
+
+    user_tokens = max(1, len(user_content.split()))
+    assistant_tokens = max(1, len(assistant_content.split())) if not is_error else 0
     async with get_db_context() as db:
         repo = ChatRepository(db)
-        await repo.add_message(chat_id=chat_id, role="user", content=user_content, model=model)
-        await repo.add_message(chat_id=chat_id, role="assistant", content=assistant_content, model=model)
+        await repo.add_message(
+            chat_id=chat_id, role="user", content=user_content, tokens=user_tokens, model=model
+        )
+        await repo.add_message(
+            chat_id=chat_id,
+            role="assistant",
+            content=assistant_content,
+            tokens=assistant_tokens,
+            model=model,
+            is_error=is_error,
+        )
+        await repo.update_chat_tokens(chat_id, user_tokens + assistant_tokens)
 
 
-async def _auto_title(
-    repo: ChatRepository,
+async def _auto_title_bg(
     chat_id: str,
     ai: AIService,
     first_message: str,
 ) -> None:
-    """Background task: generate and save auto-title for a new chat."""
+    """Generate and save auto-title in an isolated DB session."""
+    from app.core.database import get_db_context
+
     try:
         title = await ai.generate_title(first_message)
-        await repo.update(chat_id, title=title)
-        await repo._session.commit()
+        async with get_db_context() as db:
+            repo = ChatRepository(db)
+            await repo.update(chat_id, title=title)
     except Exception as exc:
         logger.warning("Auto-title failed: %s", exc)

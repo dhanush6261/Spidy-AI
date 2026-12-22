@@ -1,4 +1,5 @@
 // Spidy AI — Root Application with React Router
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from '@/contexts/AuthContext';
@@ -6,18 +7,27 @@ import { ThemeProvider } from '@/contexts/ThemeContext';
 import { ToastProvider } from '@/contexts/ToastContext';
 import MainLayout from '@/layouts/MainLayout';
 import AuthLayout from '@/layouts/AuthLayout';
-import Login from '@/pages/Auth/Login';
-import Register from '@/pages/Auth/Register';
-import Dashboard from '@/pages/Dashboard';
-import ChatPage from '@/pages/Chat';
-import MemoryPage from '@/pages/Memory';
-import ProfilesPage from '@/pages/Profiles';
-import TasksPage from '@/pages/Tasks';
-import DocumentsPage from '@/pages/Documents';
-import AutomationPage from '@/pages/Automation';
-import SettingsPage from '@/pages/Settings';
-import LogsPage from '@/pages/Logs';
-import NotFound from '@/pages/NotFound';
+
+const Login = lazy(() => import('@/pages/Auth/Login'));
+const Register = lazy(() => import('@/pages/Auth/Register'));
+const Dashboard = lazy(() => import('@/pages/Dashboard'));
+const ChatPage = lazy(() => import('@/pages/Chat'));
+const MemoryPage = lazy(() => import('@/pages/Memory'));
+const ProfilesPage = lazy(() => import('@/pages/Profiles'));
+const TasksPage = lazy(() => import('@/pages/Tasks'));
+const DocumentsPage = lazy(() => import('@/pages/Documents'));
+const AutomationPage = lazy(() => import('@/pages/Automation'));
+const SettingsPage = lazy(() => import('@/pages/Settings'));
+const LogsPage = lazy(() => import('@/pages/Logs'));
+const NotFound = lazy(() => import('@/pages/NotFound'));
+
+function RouteLoader() {
+  return (
+    <div style={{ padding: 32, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+      Loading…
+    </div>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -35,7 +45,8 @@ export default function App() {
         <AuthProvider>
           <ToastProvider>
             <BrowserRouter>
-              <Routes>
+              <Suspense fallback={<RouteLoader />}>
+                <Routes>
                 {/* Auth Routes */}
                 <Route element={<AuthLayout />}>
                   <Route path="/login"    element={<Login />} />
@@ -59,7 +70,8 @@ export default function App() {
 
                 {/* 404 */}
                 <Route path="*" element={<NotFound />} />
-              </Routes>
+                </Routes>
+              </Suspense>
             </BrowserRouter>
           </ToastProvider>
         </AuthProvider>

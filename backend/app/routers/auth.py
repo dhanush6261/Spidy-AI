@@ -4,25 +4,29 @@ Handles register, login, token refresh, logout, profile management.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import logging
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, File, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, UploadFile, File, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from jose import JWTError
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import (
     create_access_token,
     create_refresh_token,
-    get_subject_from_token,
+    decode_token_claims,
     hash_password,
     verify_password,
 )
+from app.models.revoked_token import RevokedToken, UserTokenVersion
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth import (
+    LogoutRequest,
     PasswordChange,
     RefreshRequest,
     TokenResponse,
@@ -37,19 +41,98 @@ router = APIRouter()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login/form")
 
 
+async def _get_token_version(db: AsyncSession, user_id: str) -> int:
+    stmt = select(UserTokenVersion.version).where(
+        UserTokenVersion.user_id == user_id,
+        UserTokenVersion.is_deleted == False,  # noqa: E712
+    )
+    res = await db.execute(stmt)
+    ver = res.scalar_one_or_none()
+    return ver if ver is not None else 1
+
+
+async def _bump_token_version(db: AsyncSession, user_id: str) -> int:
+    stmt = select(UserTokenVersion).where(
+        UserTokenVersion.user_id == user_id,
+        UserTokenVersion.is_deleted == False,  # noqa: E712
+    )
+    res = await db.execute(stmt)
+    row = res.scalar_one_or_none()
+    if row:
+        row.version += 1
+        await db.flush()
+        return row.version
+    row = UserTokenVersion(user_id=user_id, version=2)
+    db.add(row)
+    await db.flush()
+    return row.version
+
+
+async def _revoke_token_claims(
+    db: AsyncSession, payload: dict, expected_type: Literal["access", "refresh"]
+) -> None:
+    jti = payload.get("jti")
+    sub = payload.get("sub")
+    if not jti or not sub:
+        return
+    existing = await db.execute(select(RevokedToken.id).where(RevokedToken.jti == jti))
+    if existing.scalar_one_or_none() is not None:
+        return
+    exp_ts = payload.get("exp")
+    expires_at = datetime.fromtimestamp(exp_ts, tz=timezone.utc) if isinstance(exp_ts, (int, float)) else None
+    db.add(RevokedToken(jti=str(jti), user_id=str(sub), token_type=expected_type, expires_at=expires_at))
+    await db.flush()
+
+
+async def _validate_active_token(
+    db: AsyncSession,
+    token: str,
+    expected_type: Literal["access", "refresh"],
+) -> dict:
+    payload = decode_token_claims(token, expected_type)
+    jti = payload.get("jti")
+    if jti:
+        revoked = await db.execute(
+            select(RevokedToken.id).where(
+                RevokedToken.jti == str(jti),
+                RevokedToken.is_deleted == False,  # noqa: E712
+            )
+        )
+        if revoked.scalar_one_or_none() is not None:
+            raise JWTError("Token has been revoked")
+
+    current_version = await _get_token_version(db, str(payload["sub"]))
+    token_version = payload.get("tv", 1)
+    if token_version != current_version:
+        raise JWTError("Token version invalidated")
+    return payload
+
+
+async def _issue_token_pair(db: AsyncSession, user: User) -> TokenResponse:
+    tv = await _get_token_version(db, user.id)
+    access_token = create_access_token(user.id, extra_claims={"tv": tv})
+    refresh_token = create_refresh_token(user.id, extra_claims={"tv": tv})
+    return TokenResponse(
+        access_token=access_token,
+        refresh_token=refresh_token,
+        user=UserOut.model_validate(user),
+    )
+
+
 # ── Auth Dependency ──────────────────────────────────────────────────────────
 async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: AsyncSession = Depends(get_db),
 ) -> User:
-    """FastAPI dependency — validates JWT and returns the authenticated user."""
+    """FastAPI dependency — validates JWT access token and returns the authenticated user."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        user_id = get_subject_from_token(token)
+        payload = await _validate_active_token(db, token, "access")
+        user_id = str(payload["sub"])
     except JWTError:
         raise credentials_exception
 
@@ -82,15 +165,10 @@ async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
     )
 
     logger.info("New user registered: %s", user.email)
+    from app.routers.logs import write_log
+    await write_log(db, user_id=user.id, category="auth", action="user_registered", detail=user.email, status_code=201)
 
-    access_token = create_access_token(user.id)
-    refresh_token = create_refresh_token(user.id)
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        user=UserOut.model_validate(user),
-    )
+    return await _issue_token_pair(db, user)
 
 
 # ── Login (JSON) ──────────────────────────────────────────────────────────────
@@ -113,15 +191,10 @@ async def login(payload: UserLogin, db: AsyncSession = Depends(get_db)):
         )
 
     logger.info("User logged in: %s", user.email)
+    from app.routers.logs import write_log
+    await write_log(db, user_id=user.id, category="auth", action="user_login", detail=user.email, status_code=200)
 
-    access_token = create_access_token(user.id)
-    refresh_token = create_refresh_token(user.id)
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        user=UserOut.model_validate(user),
-    )
+    return await _issue_token_pair(db, user)
 
 
 # ── Login (OAuth2 Form — for Swagger UI) ────────────────────────────────────
@@ -141,22 +214,16 @@ async def login_form(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    access_token = create_access_token(user.id)
-    refresh_token = create_refresh_token(user.id)
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        user=UserOut.model_validate(user),
-    )
+    return await _issue_token_pair(db, user)
 
 
 # ── Refresh Token ─────────────────────────────────────────────────────────────
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_token(payload: RefreshRequest, db: AsyncSession = Depends(get_db)):
-    """Exchange a valid refresh token for a new token pair."""
+    """Exchange a valid refresh token for a new token pair (with rotation)."""
     try:
-        user_id = get_subject_from_token(payload.refresh_token)
+        claims = await _validate_active_token(db, payload.refresh_token, "refresh")
+        user_id = str(claims["sub"])
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -168,14 +235,32 @@ async def refresh_token(payload: RefreshRequest, db: AsyncSession = Depends(get_
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
 
-    access_token = create_access_token(user.id)
-    new_refresh = create_refresh_token(user.id)
+    await _revoke_token_claims(db, claims, "refresh")
+    return await _issue_token_pair(db, user)
 
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=new_refresh,
-        user=UserOut.model_validate(user),
-    )
+
+# ── Logout ────────────────────────────────────────────────────────────────────
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(
+    token: Annotated[str, Depends(oauth2_scheme)],
+    current_user: CurrentUser,
+    payload: LogoutRequest | None = Body(default=None),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revoke the current access token and optional refresh token."""
+    try:
+        access_claims = decode_token_claims(token, "access")
+        await _revoke_token_claims(db, access_claims, "access")
+    except JWTError:
+        pass
+
+    if payload and payload.refresh_token:
+        try:
+            refresh_claims = decode_token_claims(payload.refresh_token, "refresh")
+            if str(refresh_claims.get("sub")) == current_user.id:
+                await _revoke_token_claims(db, refresh_claims, "refresh")
+        except JWTError:
+            pass
 
 
 # ── Get Current User ──────────────────────────────────────────────────────────
@@ -216,6 +301,7 @@ async def change_password(
         )
     repo = UserRepository(db)
     await repo.update(current_user.id, password_hash=hash_password(payload.new_password))
+    await _bump_token_version(db, current_user.id)
 
 
 # ── Avatar Upload ─────────────────────────────────────────────────────────────
@@ -226,26 +312,56 @@ async def upload_avatar(
     file: UploadFile = File(...),
 ):
     """Upload a new avatar image for the authenticated user."""
-    import shutil
-    from pathlib import Path
     from app.core.config import settings
 
-    allowed_types = {"image/jpeg", "image/png", "image/webp", "image/gif"}
-    if file.content_type not in allowed_types:
+    allowed_types = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+    }
+    ext = allowed_types.get(file.content_type or "")
+    if not ext:
         raise HTTPException(
             status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
             detail="Only JPEG, PNG, WebP and GIF images are allowed",
         )
 
+    max_avatar_bytes = 5 * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_avatar_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail="Avatar image must be 5 MB or smaller",
+            )
+        chunks.append(chunk)
+    data = b"".join(chunks)
+
+    # Verify image magic bytes
+    valid_sig = (
+        (ext == "jpg" and data.startswith(b"\xff\xd8\xff"))
+        or (ext == "png" and data.startswith(b"\x89PNG\r\n\x1a\n"))
+        or (ext == "gif" and data.startswith((b"GIF87a", b"GIF89a")))
+        or (ext == "webp" and data.startswith(b"RIFF") and data[8:12] == b"WEBP")
+    )
+    if not valid_sig:
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Invalid image file signature",
+        )
+
     avatar_dir = settings.uploads_path / "avatars"
     avatar_dir.mkdir(parents=True, exist_ok=True)
 
-    ext = file.filename.rsplit(".", 1)[-1] if "." in file.filename else "jpg"
     filename = f"{current_user.id}.{ext}"
     dest = avatar_dir / filename
-
-    with open(dest, "wb") as out:
-        shutil.copyfileobj(file.file, out)
+    dest.write_bytes(data)
 
     avatar_url = f"/uploads/avatars/{filename}"
     repo = UserRepository(db)

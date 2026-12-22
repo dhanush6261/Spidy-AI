@@ -15,10 +15,29 @@ from app.models.user import User
 from app.routers.auth import get_current_user
 from app.schemas.document import DocumentOut
 from app.services.ai_service import AIService
-from app.services.file_service import ALLOWED_MIME_TYPES, FileService
+from app.services.file_service import ALLOWED_MIME_TYPES, MAX_BYTES, FileService
 
 router = APIRouter()
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def _read_upload_bounded(file: UploadFile, max_bytes: int) -> bytes:
+    """Read an uploaded file in chunks, aborting immediately if max_bytes is exceeded."""
+    chunks: list[bytes] = []
+    total = 0
+    chunk_size = 64 * 1024
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"File exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 @router.post("/upload", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
@@ -38,7 +57,7 @@ async def upload_file(
             detail=f"Unsupported file type. Allowed: {', '.join(ALLOWED_MIME_TYPES.keys())}",
         )
 
-    file_data = await file.read()
+    file_data = await _read_upload_bounded(file, MAX_BYTES)
     service = FileService(db)
 
     try:
@@ -49,21 +68,28 @@ async def upload_file(
             content_type=file.content_type,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc))
 
     # Process in background
     doc_id = doc.id
-    background_tasks.add_task(_process_document_bg, doc_id)
+    from app.routers.logs import write_log
+    await write_log(db, user_id=current_user.id, category="file", action="file_uploaded", detail=doc.original_name, status_code=201)
+    background_tasks.add_task(_process_document_bg, doc_id, current_user.id)
 
     return DocumentOut.model_validate(doc)
 
 
-async def _process_document_bg(document_id: str) -> None:
+async def _process_document_bg(document_id: str, user_id: str) -> None:
     """Background task: run text extraction and summarization."""
+    from sqlalchemy import select
     from app.core.database import get_db_context
+    from app.models.setting import Setting
+
     async with get_db_context() as db:
+        setting_res = await db.execute(select(Setting).where(Setting.user_id == user_id))
+        user_setting = setting_res.scalar_one_or_none()
         service = FileService(db)
-        ai = AIService()
+        ai = AIService.from_user_context(setting=user_setting)
         await service.process_document(document_id, ai_service=ai)
 
 

@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -97,6 +98,11 @@ def create_application() -> FastAPI:
     app.include_router(tasks.router,            prefix="/api/tasks",    tags=["Tasks"])
     app.include_router(settings_router.router,  prefix="/api/settings", tags=["Settings"])
     app.include_router(logs.router,             prefix="/api/logs",     tags=["Logs"])
+
+    # Serve only public user avatars (never private uploaded documents)
+    avatars_dir = settings.uploads_path / "avatars"
+    avatars_dir.mkdir(parents=True, exist_ok=True)
+    app.mount("/uploads/avatars", StaticFiles(directory=str(avatars_dir)), name="avatars")
 
     # ── Health Check ─────────────────────────────────────────────────────────
     @app.get("/health", tags=["Health"])

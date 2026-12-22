@@ -6,6 +6,7 @@ Supports both short-term (session) and long-term (persistent) memory.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Sequence
 
 from sqlalchemy import select, or_
@@ -115,29 +116,32 @@ class MemoryService:
         user_id: str,
         query: str,
         *,
+        profile_id: str | None = None,
         category: str | None = None,
         memory_type: str | None = None,
         limit: int = 10,
     ) -> list[Memory]:
         """
         Keyword-based search across title, content, and tags.
-        Scores results by match frequency and importance.
+        Scores results by match frequency; importance only boosts matching items.
         """
-        # Fetch candidate memories (broader pool for local scoring)
         candidates = await self.list_memories(
             user_id,
+            profile_id=profile_id,
             category=category,
             memory_type=memory_type,
             limit=200,
         )
 
-        query_lower = query.lower()
-        query_words = set(query_lower.split())
+        query_lower = query.lower().strip()
+        query_words = set(re.findall(r"[a-z0-9\u0C00-\u0C7F]+", query_lower))
 
         def score(mem: Memory) -> float:
             text = f"{mem.title} {mem.content} {mem.tags or ''}".lower()
             word_hits = sum(1 for w in query_words if w in text)
-            phrase_hit = 2.0 if query_lower in text else 0.0
+            phrase_hit = 2.0 if query_lower and query_lower in text else 0.0
+            if word_hits == 0 and phrase_hit == 0.0:
+                return 0.0
             return word_hits + phrase_hit + (mem.importance * 0.1)
 
         scored = sorted(candidates, key=score, reverse=True)
@@ -159,7 +163,7 @@ class MemoryService:
         Returns None if no relevant memories are found.
         """
         memories = await self.search_memories(
-            user_id, query, limit=max_memories
+            user_id, query, profile_id=profile_id, limit=max_memories
         )
         if not memories:
             return None

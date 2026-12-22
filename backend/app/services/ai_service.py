@@ -27,6 +27,10 @@ from app.utils.language import (
 logger = logging.getLogger(__name__)
 
 
+class AIServiceError(Exception):
+    """Raised when an AI provider request fails."""
+
+
 class AIService:
     """
     Unified AI service that wraps OpenAI-compatible and Ollama providers.
@@ -67,6 +71,30 @@ class AIService:
             base_url=self.api_base,
         )
 
+    @classmethod
+    def from_user_context(cls, profile=None, setting=None) -> "AIService":
+        """Build an AIService honoring profile overrides and per-user Setting."""
+        provider = (
+            getattr(profile, "ai_provider", None)
+            or getattr(setting, "ai_provider", None)
+            or settings.AI_PROVIDER
+        )
+        model = (
+            getattr(profile, "model", None)
+            or getattr(setting, "default_model", None)
+        )
+        api_key = getattr(setting, "openai_api_key", None) or None
+        ollama_url = (getattr(setting, "ollama_url", None) or settings.OLLAMA_BASE_URL).rstrip("/")
+        api_base = f"{ollama_url}/v1" if provider == "ollama" else settings.OPENAI_API_BASE
+        return cls(
+            provider=provider,
+            model=model,
+            api_key=api_key,
+            api_base=api_base,
+            temperature=getattr(profile, "temperature", None),
+            max_tokens=getattr(profile, "max_tokens", None),
+        )
+
     # ── Public Interface ─────────────────────────────────────────────────────
 
     async def chat(
@@ -102,7 +130,7 @@ class AIService:
             )
             return response.choices[0].message.content or ""
         except Exception as exc:
-            return await self._handle_exception(exc)
+            raise AIServiceError(await self._format_exception(exc)) from exc
 
     async def stream_chat(
         self,
@@ -139,45 +167,51 @@ class AIService:
                 stream=True,
             )
             async for chunk in stream:
+                if not chunk.choices:
+                    continue
                 delta = chunk.choices[0].delta.content
                 if delta:
                     yield delta
         except Exception as exc:
-            yield await self._handle_exception(exc)
+            raise AIServiceError(await self._format_exception(exc)) from exc
 
-    async def _handle_exception(self, exc: Exception) -> str:
-        """Log the exception to console and return a friendly error message."""
-        logger.exception("AI Error encountered: %s", exc)
+    async def _format_exception(self, exc: Exception) -> str:
+        """Log the exception and format a provider-accurate user-facing error message."""
+        logger.exception("AI Error encountered (%s/%s): %s", self.provider, self.model, exc)
         exc_str = str(exc)
 
-        # Check if Ollama is unreachable/offline
-        if any(err in exc_str or err in repr(exc) for err in ("ConnectionRefused", "ConnectError", "connection error", "ConnectTimeout")):
-            return (
-                "⚠️ Local Ollama server is offline or unreachable at http://localhost:11434.\n\n"
-                "Please make sure your local Ollama server is running by opening a terminal and running:\n"
-                "  `ollama serve`"
-            )
+        is_conn_err = any(
+            err in exc_str or err in repr(exc)
+            for err in ("ConnectionRefused", "ConnectError", "connection error", "ConnectTimeout")
+        )
 
-        # Check if the model is not found in Ollama
-        if "404" in exc_str or "not found" in exc_str.lower() or "not pulled" in exc_str.lower():
-            # Query local models to list them for the user
-            available_models = []
-            try:
-                async with httpx.AsyncClient(timeout=3.0) as client:
-                    res = await client.get(f"{settings.OLLAMA_BASE_URL}/api/tags")
-                    if res.status_code == 200:
-                        available_models = [m["name"] for m in res.json().get("models", [])]
-            except Exception:
-                pass
+        if self.provider == "ollama":
+            ollama_root = self.api_base.removesuffix("/v1").rstrip("/")
+            if is_conn_err:
+                return (
+                    f"⚠️ Local Ollama server is offline or unreachable at {ollama_root}.\n\n"
+                    "Please make sure your local Ollama server is running by opening a terminal and running:\n"
+                    "  `ollama serve`"
+                )
+            if "404" in exc_str or "not found" in exc_str.lower() or "not pulled" in exc_str.lower():
+                available_models = []
+                try:
+                    async with httpx.AsyncClient(timeout=3.0) as client:
+                        res = await client.get(f"{ollama_root}/api/tags")
+                        if res.status_code == 200:
+                            available_models = [m["name"] for m in res.json().get("models", [])]
+                except Exception:
+                    pass
+                models_str = f" Available models: {', '.join(available_models)}." if available_models else ""
+                return (
+                    f"⚠️ Model '{self.model}' is not pulled/available in your local Ollama instance.{models_str}\n\n"
+                    f"Please open a terminal and run:\n"
+                    f"  `ollama pull {self.model}`"
+                )
+        elif is_conn_err:
+            return f"⚠️ AI provider ({self.provider}) is currently unreachable. Please check your network or API base URL."
 
-            models_str = f" Available models: {', '.join(available_models)}." if available_models else ""
-            return (
-                f"⚠️ Model '{self.model}' is not pulled/available in your local Ollama instance.{models_str}\n\n"
-                f"Please open a terminal and run:\n"
-                f"  `ollama pull {self.model}`"
-            )
-
-        return f"⚠️ AI service error: {exc}"
+        return f"⚠️ AI service error ({self.provider}/{self.model}): {exc}"
 
     # ── Internal Helpers ──────────────────────────────────────────────────────
 

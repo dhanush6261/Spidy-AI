@@ -1,7 +1,7 @@
 // Spidy AI — Documents Page
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileText, Trash2, Download, Eye, X, Loader2, File, RefreshCw } from 'lucide-react';
+import { Upload, FileText, Trash2, Download, X, Loader2, File } from 'lucide-react';
 import { fileApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import type { Document } from '@/types';
@@ -97,6 +97,14 @@ export default function DocumentsPage() {
     if (file) handleUpload(file);
   };
 
+  const handleDownload = async (doc: Document) => {
+    try {
+      await fileApi.download(doc.id, doc.original_name);
+    } catch {
+      showToast('Failed to download document', 'error');
+    }
+  };
+
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this document?')) return;
     await fileApi.delete(id);
@@ -184,10 +192,22 @@ export default function DocumentsPage() {
                       </div>
                     </div>
                     <div style={{ display: 'flex', gap: 4 }}>
-                      <a href={fileApi.downloadUrl(doc.id)} download={doc.original_name} className="btn-ghost" style={{ padding: 6 }} onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ padding: 6 }}
+                        aria-label={`Download ${doc.original_name}`}
+                        onClick={(e) => { e.stopPropagation(); handleDownload(doc); }}
+                      >
                         <Download size={14} />
-                      </a>
-                      <button className="btn-ghost" style={{ padding: 6, color: 'var(--error)' }} onClick={(e) => { e.stopPropagation(); handleDelete(doc.id); }}>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-ghost"
+                        style={{ padding: 6, color: 'var(--error)' }}
+                        aria-label={`Delete ${doc.original_name}`}
+                        onClick={(e) => { e.stopPropagation(); handleDelete(doc.id); }}
+                      >
                         <Trash2 size={14} />
                       </button>
                     </div>

@@ -5,8 +5,8 @@ JWT creation/verification, password hashing, and token introspection.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any
-from uuid import UUID
+from typing import Any, Literal
+from uuid import UUID, uuid4
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -55,6 +55,7 @@ def create_access_token(
     )
     payload: dict[str, Any] = {
         "sub": str(subject),
+        "jti": str(uuid4()),
         "iat": _utcnow(),
         "exp": expires,
         "type": "access",
@@ -65,7 +66,10 @@ def create_access_token(
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def create_refresh_token(subject: str | UUID) -> str:
+def create_refresh_token(
+    subject: str | UUID,
+    extra_claims: dict[str, Any] | None = None,
+) -> str:
     """
     Create a long-lived refresh token.
 
@@ -75,10 +79,13 @@ def create_refresh_token(subject: str | UUID) -> str:
     expires = _utcnow() + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
     payload: dict[str, Any] = {
         "sub": str(subject),
+        "jti": str(uuid4()),
         "iat": _utcnow(),
         "exp": expires,
         "type": "refresh",
     }
+    if extra_claims:
+        payload.update(extra_claims)
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
@@ -92,15 +99,33 @@ def decode_token(token: str) -> dict[str, Any]:
     return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
 
 
-def get_subject_from_token(token: str) -> str:
+def decode_token_claims(
+    token: str,
+    expected_type: Literal["access", "refresh"],
+) -> dict[str, Any]:
     """
-    Extract the ``sub`` (user ID) claim from a valid JWT.
+    Decode a JWT and enforce its expected token type and subject claim.
 
     Raises:
-        JWTError: On any validation failure.
+        JWTError: On signature, expiry, type mismatch, or missing subject.
     """
     payload = decode_token(token)
-    sub: str | None = payload.get("sub")
-    if sub is None:
+    if payload.get("type") != expected_type:
+        raise JWTError(f"Invalid token type: expected {expected_type}")
+    if not payload.get("sub"):
         raise JWTError("Token missing subject claim")
-    return sub
+    return payload
+
+
+def get_subject_from_token(
+    token: str,
+    expected_type: Literal["access", "refresh"] = "access",
+) -> str:
+    """
+    Extract the ``sub`` (user ID) claim from a valid JWT of ``expected_type``.
+
+    Raises:
+        JWTError: On any validation failure or token type mismatch.
+    """
+    payload = decode_token_claims(token, expected_type)
+    return str(payload["sub"])

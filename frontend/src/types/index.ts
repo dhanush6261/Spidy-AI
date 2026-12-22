@@ -118,6 +118,7 @@ export interface Setting {
   default_model: string;
   ai_provider: string;
   openai_api_key?: string | null;
+  has_openai_api_key?: boolean;
   ollama_url?: string | null;
   notifications_enabled: boolean;
   memory_enabled: boolean;

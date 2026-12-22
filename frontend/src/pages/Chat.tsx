@@ -8,11 +8,10 @@ import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import {
-  Send, Plus, Copy, Check, RefreshCw, Trash2,
-  Bot, User, MessageSquare, Loader2, ChevronDown,
+  Send, Plus, Copy, Check, Trash2,
+  Bot, User, MessageSquare, Loader2,
 } from 'lucide-react';
 import { chatApi, streamMessage } from '@/services/api';
-import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { Chat, ChatListItem, Message } from '@/types';
@@ -76,7 +75,7 @@ function MessageBubble({
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
-                code({ node, className, children, ...props }: any) {
+                code({ node: _node, className, children, ...props }: any) {
                   const match = /language-(\w+)/.exec(className || '');
                   const isBlock = !props.inline;
                   return isBlock ? (
@@ -219,7 +218,6 @@ function ChatList({
 export default function ChatPage() {
   const { chatId } = useParams<{ chatId?: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const { theme } = useTheme();
   const { showToast } = useToast();
 
@@ -257,7 +255,7 @@ export default function ChatPage() {
       })
       .catch(() => showToast('Failed to load chat', 'error'))
       .finally(() => setLoadingChat(false));
-  }, [chatId]);
+  }, [chatId, showToast]);
 
   const handleNewChat = async () => {
     try {
@@ -320,6 +318,7 @@ export default function ChatPage() {
         );
       });
     } catch (err) {
+      console.error('Stream error:', err);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantMsg.id

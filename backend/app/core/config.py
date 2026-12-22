@@ -8,6 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -81,6 +82,21 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
     FROM_EMAIL: str = "noreply@spidy.ai"
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self) -> "Settings":
+        """Reject default or weak JWT secrets when running in production."""
+        insecure_defaults = {
+            "change-me-in-production-use-openssl-rand-hex-32",
+            "your-super-secret-key-change-me-in-production",
+        }
+        if self.ENVIRONMENT == "production":
+            key = self.SECRET_KEY.strip()
+            if key in insecure_defaults or len(key) < 32:
+                raise ValueError(
+                    "SECRET_KEY must be at least 32 characters and not a default value in production"
+                )
+        return self
 
 
 @lru_cache
