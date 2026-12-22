@@ -151,6 +151,14 @@ cd frontend && npm test && npm run lint && npx tsc --noEmit && npm run build
 
 ---
 
+## Author & Founder
+
+**M. Dhanush** — *Founder & Lead Full-Stack / AI Engineer*  
+- GitHub: [@dhanush6261](https://github.com/dhanush6261)
+- Project: [Spidy AI](https://github.com/dhanush6261/Spidy-AI) · [Live App](https://spidy-ai-seven.vercel.app/)
+
+---
+
 ## License
 
-MIT
+MIT — Copyright © 2026 M. Dhanush
