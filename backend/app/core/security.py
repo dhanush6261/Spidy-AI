@@ -89,6 +89,25 @@ def create_refresh_token(
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
+def create_password_reset_token(
+    subject: str | UUID,
+    extra_claims: dict[str, Any] | None = None,
+    expires_minutes: int = 15,
+) -> str:
+    """Create a short-lived single-purpose JWT for password resets."""
+    expires = _utcnow() + timedelta(minutes=expires_minutes)
+    payload: dict[str, Any] = {
+        "sub": str(subject),
+        "jti": str(uuid4()),
+        "iat": _utcnow(),
+        "exp": expires,
+        "type": "password_reset",
+    }
+    if extra_claims:
+        payload.update(extra_claims)
+    return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
+
+
 def decode_token(token: str) -> dict[str, Any]:
     """
     Decode and validate a JWT token.
@@ -101,7 +120,7 @@ def decode_token(token: str) -> dict[str, Any]:
 
 def decode_token_claims(
     token: str,
-    expected_type: Literal["access", "refresh"],
+    expected_type: Literal["access", "refresh", "password_reset"],
 ) -> dict[str, Any]:
     """
     Decode a JWT and enforce its expected token type and subject claim.

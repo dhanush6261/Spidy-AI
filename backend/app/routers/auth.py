@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.security import (
     create_access_token,
+    create_password_reset_token,
     create_refresh_token,
     decode_token_claims,
     hash_password,
@@ -26,9 +27,12 @@ from app.models.revoked_token import RevokedToken, UserTokenVersion
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
 from app.schemas.auth import (
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LogoutRequest,
     PasswordChange,
     RefreshRequest,
+    ResetPasswordRequest,
     TokenResponse,
     UserLogin,
     UserOut,
@@ -69,7 +73,7 @@ async def _bump_token_version(db: AsyncSession, user_id: str) -> int:
 
 
 async def _revoke_token_claims(
-    db: AsyncSession, payload: dict, expected_type: Literal["access", "refresh"]
+    db: AsyncSession, payload: dict, expected_type: Literal["access", "refresh", "password_reset"]
 ) -> None:
     jti = payload.get("jti")
     sub = payload.get("sub")
@@ -87,7 +91,7 @@ async def _revoke_token_claims(
 async def _validate_active_token(
     db: AsyncSession,
     token: str,
-    expected_type: Literal["access", "refresh"],
+    expected_type: Literal["access", "refresh", "password_reset"],
 ) -> dict:
     payload = decode_token_claims(token, expected_type)
     jti = payload.get("jti")
@@ -302,6 +306,90 @@ async def change_password(
     repo = UserRepository(db)
     await repo.update(current_user.id, password_hash=hash_password(payload.new_password))
     await _bump_token_version(db, current_user.id)
+
+
+# ── Forgot / Reset Password ──────────────────────────────────────────────────
+def _send_reset_email(to_email: str, reset_url: str) -> None:
+    import smtplib
+    from email.message import EmailMessage
+    from app.core.config import settings
+
+    msg = EmailMessage()
+    msg["Subject"] = f"{settings.APP_NAME} — Password Reset"
+    msg["From"] = settings.FROM_EMAIL
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello,\n\nReset your {settings.APP_NAME} password using the link below (valid for 15 minutes):\n\n"
+        f"{reset_url}\n\nIf you did not request this, you can safely ignore this email."
+    )
+    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+        server.starttls()
+        if settings.SMTP_USER and settings.SMTP_PASSWORD:
+            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        server.send_message(msg)
+
+
+@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    """Initiate password reset by sending a time-limited reset token via email (when SMTP is configured)."""
+    import asyncio
+    from app.core.config import settings
+
+    repo = UserRepository(db)
+    user = await repo.get_by_email(payload.email)
+    dev_token: str | None = None
+
+    if user and user.is_active:
+        tv = await _get_token_version(db, user.id)
+        token = create_password_reset_token(user.id, extra_claims={"tv": tv})
+        origin = request.headers.get("origin") or (settings.CORS_ORIGINS[0] if settings.CORS_ORIGINS else "http://localhost:5173")
+        reset_url = f"{origin.rstrip('/')}/reset-password?token={token}"
+
+        if settings.SMTP_HOST:
+            try:
+                await asyncio.to_thread(_send_reset_email, user.email, reset_url)
+            except Exception as exc:
+                logger.warning("Failed to send password reset email: %s", exc)
+        elif settings.ENVIRONMENT != "production":
+            dev_token = token
+        else:
+            logger.warning("Password reset requested for %s but SMTP_HOST is not configured", user.email)
+
+    return ForgotPasswordResponse(
+        message="If an account with that email exists, password reset instructions have been sent.",
+        dev_reset_token=dev_token,
+    )
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Complete password reset using a valid single-use reset token."""
+    try:
+        claims = await _validate_active_token(db, payload.token, "password_reset")
+        user_id = str(claims["sub"])
+    except JWTError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired password reset token",
+        )
+
+    repo = UserRepository(db)
+    user = await repo.get_by_id(user_id)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset request")
+
+    await repo.update(user.id, password_hash=hash_password(payload.new_password))
+    await _revoke_token_claims(db, claims, "password_reset")
+    await _bump_token_version(db, user.id)
+    from app.routers.logs import write_log
+    await write_log(db, user_id=user.id, category="auth", action="password_reset", detail=user.email, status_code=204)
 
 
 # ── Avatar Upload ─────────────────────────────────────────────────────────────

@@ -17,7 +17,7 @@ const BASE_URL = RAW_API_URL
 const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   headers: { 'Content-Type': 'application/json' },
-  timeout: 30000,
+  timeout: 65000,
 });
 
 // ── Request Interceptor: attach JWT ─────────────────────────────────────────
@@ -113,6 +113,12 @@ export const authApi = {
 
   changePassword: (current_password: string, new_password: string) =>
     api.post('/auth/change-password', { current_password, new_password }),
+
+  forgotPassword: (email: string) =>
+    api.post<{ message: string; dev_reset_token?: string | null }>('/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, new_password: string) =>
+    api.post('/auth/reset-password', { token, new_password }),
 
   uploadAvatar: (file: File) => {
     const form = new FormData();

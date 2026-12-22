@@ -33,7 +33,11 @@ export default function Login() {
       showToast('Welcome back! 👋', 'success');
       navigate('/dashboard');
     } catch (err: any) {
-      const msg = err?.response?.data?.detail ?? 'Login failed. Please try again.';
+      const msg =
+        err?.response?.data?.detail ??
+        (!err?.response
+          ? 'Server is waking up or unreachable. Please wait a few seconds and try again.'
+          : 'Login failed. Please try again.');
       showToast(msg, 'error');
     }
   };
@@ -72,9 +76,17 @@ export default function Login() {
 
         {/* Password */}
         <div>
-          <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 }}>
-            Password
-          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+            <label style={{ fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)' }}>
+              Password
+            </label>
+            <Link
+              to="/forgot-password"
+              style={{ fontSize: '0.8rem', color: 'var(--accent)', fontWeight: 500, textDecoration: 'none' }}
+            >
+              Forgot password?
+            </Link>
+          </div>
           <div style={{ position: 'relative' }}>
             <input
               {...register('password')}

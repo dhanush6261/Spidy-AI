@@ -180,3 +180,57 @@ async def test_profile_ownership_enforced_on_chat_and_memory(client: AsyncClient
         json={"title": "Cross-user mem", "content": "secret", "profile_id": prof_a_id},
     )
     assert mem_b.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_forgot_and_reset_password_flow(client: AsyncClient):
+    email = f"rst_{uuid.uuid4().hex[:8]}@example.com"
+    reg = await client.post(
+        "/api/auth/register",
+        json={"name": "Reset User", "email": email, "password": "Password123"},
+    )
+    assert reg.status_code == 201
+    old_access = reg.json()["access_token"]
+
+    # Non-existent email returns same generic message without token
+    fp_missing = await client.post(
+        "/api/auth/forgot-password", json={"email": "nobody@example.com"}
+    )
+    assert fp_missing.status_code == 200
+    assert fp_missing.json()["dev_reset_token"] is None
+
+    # Valid email in development returns dev_reset_token
+    fp_ok = await client.post("/api/auth/forgot-password", json={"email": email})
+    assert fp_ok.status_code == 200
+    reset_token = fp_ok.json()["dev_reset_token"]
+    assert reset_token
+
+    # Reset token must NOT work as Bearer access token
+    assert (
+        await client.get("/api/auth/me", headers={"Authorization": f"Bearer {reset_token}"})
+    ).status_code == 401
+
+    # Reset password succeeds
+    rst = await client.post(
+        "/api/auth/reset-password",
+        json={"token": reset_token, "new_password": "ResetPass123"},
+    )
+    assert rst.status_code == 204
+
+    # Replay same reset token must fail (single-use)
+    rst_replay = await client.post(
+        "/api/auth/reset-password",
+        json={"token": reset_token, "new_password": "AnotherPass123"},
+    )
+    assert rst_replay.status_code == 400
+
+    # Old access token is invalidated
+    assert (
+        await client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_access}"})
+    ).status_code == 401
+
+    # Login with new password succeeds
+    login_new = await client.post(
+        "/api/auth/login", json={"email": email, "password": "ResetPass123"}
+    )
+    assert login_new.status_code == 200

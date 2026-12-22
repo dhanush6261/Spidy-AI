@@ -10,6 +10,8 @@ import AuthLayout from '@/layouts/AuthLayout';
 
 const Login = lazy(() => import('@/pages/Auth/Login'));
 const Register = lazy(() => import('@/pages/Auth/Register'));
+const ForgotPassword = lazy(() => import('@/pages/Auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('@/pages/Auth/ResetPassword'));
 const Dashboard = lazy(() => import('@/pages/Dashboard'));
 const ChatPage = lazy(() => import('@/pages/Chat'));
 const MemoryPage = lazy(() => import('@/pages/Memory'));
@@ -49,8 +51,10 @@ export default function App() {
                 <Routes>
                 {/* Auth Routes */}
                 <Route element={<AuthLayout />}>
-                  <Route path="/login"    element={<Login />} />
-                  <Route path="/register" element={<Register />} />
+                  <Route path="/login"           element={<Login />} />
+                  <Route path="/register"        element={<Register />} />
+                  <Route path="/forgot-password" element={<ForgotPassword />} />
+                  <Route path="/reset-password"  element={<ResetPassword />} />
                 </Route>
 
                 {/* Protected App Routes */}
