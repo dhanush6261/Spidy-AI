@@ -171,6 +171,23 @@ async def test_memory_profile_isolation_and_relevance_scoring(client: AsyncClien
     assert res_none.status_code == 200
     assert res_none.json() == []
 
+    # Shared memory + no-profile build_context must only return shared memories
+    await client.post(
+        "/api/memory",
+        headers=headers,
+        json={"title": "Shared Budget Rule", "content": "Shared budget policy", "importance": 5},
+    )
+    from app.core.database import AsyncSessionLocal
+    from app.services.memory_service import MemoryService
+
+    user_me = (await client.get("/api/auth/me", headers=headers)).json()["id"]
+    async with AsyncSessionLocal() as db_sess:
+        ctx = await MemoryService(db_sess).build_context(user_me, "budget", profile_id=None)
+        assert ctx is not None
+        assert "Shared Budget Rule" in ctx
+        assert "Client Budget" not in ctx
+        assert "Gym Schedule" not in ctx
+
 
 @pytest.mark.asyncio
 async def test_settings_masked_key_and_ai_service_wiring(client: AsyncClient):

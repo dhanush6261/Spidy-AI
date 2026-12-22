@@ -309,8 +309,10 @@ export default function ChatPage() {
     setInput('');
     setIsStreaming(true);
 
+    let receivedAnyChunk = false;
     try {
       await streamMessage(chatId, content, undefined, (chunk) => {
+        receivedAnyChunk = true;
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantMsg.id ? { ...m, content: m.content + chunk } : m
@@ -319,10 +321,13 @@ export default function ChatPage() {
       });
     } catch (err) {
       console.error('Stream error:', err);
+      if (!receivedAnyChunk) {
+        setInput((curr) => (curr ? curr : content));
+      }
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantMsg.id
-            ? { ...m, content: '⚠️ Failed to get response. Check your API settings.', is_error: true }
+            ? { ...m, content: '⚠️ Failed to get response. Your draft has been preserved.', is_error: true }
             : m
         )
       );

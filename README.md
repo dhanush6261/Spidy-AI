@@ -101,10 +101,10 @@ spidy-ai/
 |---|---|---|
 | `DATABASE_URL` | SQLite or PostgreSQL connection string | `sqlite+aiosqlite:///./spidy.db` |
 | `SECRET_KEY` | JWT signing key (32+ chars) | **Required** |
-| `AI_PROVIDER` | `openai` or `ollama` | `openai` |
-| `OPENAI_API_KEY` | OpenAI API key | Required for OpenAI |
+| `AI_PROVIDER` | `ollama` or `openai` (OpenAI-compatible / Groq) | `ollama` |
+| `OPENAI_API_KEY` | OpenAI / Groq API key | Required for `openai` |
 | `OLLAMA_BASE_URL` | Ollama server URL | `http://localhost:11434` |
-| `DEFAULT_AI_MODEL` | Default model name | `gpt-3.5-turbo` |
+| `DEFAULT_AI_MODEL` | Default model name | `qwen2.5-coder:7b` |
 
 ---
 
@@ -118,7 +118,7 @@ spidy-ai/
 | `GET/POST /api/chat` | List/create chats |
 | `POST /api/chat/{id}/send` | Send message (streaming SSE) |
 | `GET/POST /api/memory` | List/create memories |
-| `POST /api/memory/search` | Semantic memory search |
+| `POST /api/memory/search` | Keyword-based memory search |
 | `GET/POST /api/profile` | List/create profiles |
 | `GET/POST /api/tasks` | List/create tasks |
 | `POST /api/tasks/generate` | AI automation generation |

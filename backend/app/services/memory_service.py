@@ -72,6 +72,7 @@ class MemoryService:
         user_id: str,
         *,
         profile_id: str | None = None,
+        shared_only: bool = False,
         category: str | None = None,
         memory_type: str | None = None,
         skip: int = 0,
@@ -85,6 +86,8 @@ class MemoryService:
             stmt = stmt.where(
                 or_(Memory.profile_id == profile_id, Memory.profile_id == None)  # noqa: E711
             )
+        elif shared_only:
+            stmt = stmt.where(Memory.profile_id == None)  # noqa: E711
         if category:
             stmt = stmt.where(Memory.category == category)
         if memory_type:
@@ -117,6 +120,7 @@ class MemoryService:
         query: str,
         *,
         profile_id: str | None = None,
+        shared_only: bool = False,
         category: str | None = None,
         memory_type: str | None = None,
         limit: int = 10,
@@ -128,6 +132,7 @@ class MemoryService:
         candidates = await self.list_memories(
             user_id,
             profile_id=profile_id,
+            shared_only=shared_only,
             category=category,
             memory_type=memory_type,
             limit=200,
@@ -163,7 +168,11 @@ class MemoryService:
         Returns None if no relevant memories are found.
         """
         memories = await self.search_memories(
-            user_id, query, profile_id=profile_id, limit=max_memories
+            user_id,
+            query,
+            profile_id=profile_id,
+            shared_only=(profile_id is None),
+            limit=max_memories,
         )
         if not memories:
             return None
