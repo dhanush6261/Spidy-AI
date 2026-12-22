@@ -45,9 +45,21 @@ class UserRepository(BaseRepository[User]):
             password_hash=password_hash,
             language=language,
         )
-        # Create default settings for the user
+        # Create default settings for the user from configured provider defaults
+        from app.core.config import settings as app_settings
         from app.models.setting import Setting
-        setting = Setting(user_id=user.id)
+
+        default_model = (
+            app_settings.DEFAULT_OLLAMA_MODEL
+            if app_settings.AI_PROVIDER == "ollama"
+            else app_settings.DEFAULT_AI_MODEL
+        )
+        setting = Setting(
+            user_id=user.id,
+            ai_provider=app_settings.AI_PROVIDER,
+            default_model=default_model,
+            ollama_url=app_settings.OLLAMA_BASE_URL,
+        )
         self._session.add(setting)
         await self._session.flush()
         return user
