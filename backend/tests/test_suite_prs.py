@@ -298,3 +298,23 @@ async def test_automation_handles_braces_and_ai_errors(client: AsyncClient):
         assert gen.status_code == 502
         tasks = (await client.get("/api/tasks", headers=headers)).json()
         assert any(t["status"] == "failed" for t in tasks)
+
+
+@pytest.mark.asyncio
+async def test_new_user_inherits_configured_ai_defaults(client: AsyncClient):
+    from app.core.config import settings as app_settings
+
+    with (
+        patch.object(app_settings, "AI_PROVIDER", "openai"),
+        patch.object(app_settings, "DEFAULT_AI_MODEL", "openai/gpt-oss-120b"),
+    ):
+        token, _ = await _register_user(client)
+        res = await client.get(
+            "/api/settings",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["ai_provider"] == "openai"
+        assert body["default_model"] == "openai/gpt-oss-120b"
+

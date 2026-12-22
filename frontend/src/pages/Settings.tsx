@@ -7,23 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { Setting } from '@/types';
-
-const MODELS = [
-  'qwen2.5-coder:7b',
-  'openai/gpt-oss-120b',
-  'openai/gpt-oss-20b',
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gpt-4o',
-  'gpt-4o-mini',
-  'gpt-3.5-turbo',
-  'gpt-4',
-  'llama3.2',
-  'llama3.1',
-  'mistral',
-];
+import { ModelSelect } from '@/components/shared/ModelSelect';
 
 export default function SettingsPage() {
   const { user, updateUser } = useAuth();
@@ -172,9 +156,10 @@ export default function SettingsPage() {
             </div>
             <div>
               <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Default Model</label>
-              <select className="input" value={settings.default_model} onChange={(e) => setSettings({ ...settings, default_model: e.target.value })}>
-                {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
-              </select>
+              <ModelSelect
+                value={settings.default_model}
+                onChange={(default_model) => setSettings({ ...settings, default_model })}
+              />
             </div>
           </div>
           <div style={{ marginBottom: 12 }}>

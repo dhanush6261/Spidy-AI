@@ -5,25 +5,9 @@ import { Plus, User2, Edit2, Trash2, Star, Check, X, Loader2 } from 'lucide-reac
 import { profileApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import type { Profile } from '@/types';
+import { ModelSelect } from '@/components/shared/ModelSelect';
 
 const EMOJIS = ['🤖', '💼', '💻', '🎓', '👤', '🎯', '📊', '✍️', '🔬', '🏆'];
-const MODELS = [
-  'qwen2.5-coder:7b',
-  'openai/gpt-oss-120b',
-  'openai/gpt-oss-20b',
-  'llama-3.3-70b-versatile',
-  'llama-3.1-8b-instant',
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gpt-4o',
-  'gpt-4o-mini',
-  'gpt-3.5-turbo',
-  'gpt-4',
-  'llama3.2',
-  'llama3.1',
-  'mistral',
-  'codellama',
-];
 
 interface ProfileFormProps {
   initial?: Partial<Profile>;
@@ -88,9 +72,7 @@ function ProfileForm({ initial, onSave, onCancel }: ProfileFormProps) {
         </div>
         <div>
           <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Model</label>
-          <select className="input" value={model} onChange={(e) => setModel(e.target.value)}>
-            {MODELS.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
+          <ModelSelect value={model} onChange={setModel} />
         </div>
         <div>
           <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Temperature: {temperature}</label>
