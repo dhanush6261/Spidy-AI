@@ -13,13 +13,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
-from slowapi.util import get_remote_address
 
 from app.core.config import settings
 from app.core.database import create_all_tables
+from app.core.limiter import limiter
 
 # ── Logging Setup ────────────────────────────────────────────────────────────
 logging.basicConfig(
@@ -28,10 +28,6 @@ logging.basicConfig(
     datefmt="%Y-%m-%d %H:%M:%S",
 )
 logger = logging.getLogger("spidy")
-
-
-# ── Rate Limiter ─────────────────────────────────────────────────────────────
-limiter = Limiter(key_func=get_remote_address, default_limits=["60/minute"])
 
 
 # ── Lifespan ─────────────────────────────────────────────────────────────────
@@ -53,6 +49,7 @@ def create_application() -> FastAPI:
         description="Enterprise AI Personal Assistant — API",
         docs_url="/docs" if settings.DEBUG or settings.ENVIRONMENT != "production" else None,
         redoc_url="/redoc" if settings.DEBUG or settings.ENVIRONMENT != "production" else None,
+        openapi_url="/openapi.json" if settings.DEBUG or settings.ENVIRONMENT != "production" else None,
         lifespan=lifespan,
     )
 
@@ -69,13 +66,19 @@ def create_application() -> FastAPI:
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
     app.add_middleware(SlowAPIMiddleware)
 
-    # ── Request Timing Middleware ────────────────────────────────────────────
+    # ── Request Timing & Security Headers Middleware ─────────────────────────
     @app.middleware("http")
     async def add_process_time_header(request: Request, call_next):
         start = time.perf_counter()
         response = await call_next(request)
         elapsed = time.perf_counter() - start
         response.headers["X-Process-Time"] = f"{elapsed:.4f}s"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if settings.ENVIRONMENT == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         return response
 
     # ── Global Exception Handler ─────────────────────────────────────────────

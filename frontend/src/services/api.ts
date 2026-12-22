@@ -94,8 +94,23 @@ function _logout() {
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
 export const authApi = {
-  register: (name: string, email: string, password: string) =>
-    api.post<TokenResponse>('/auth/register', { name, email, password }),
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    phone_number?: string,
+    verification_channel: 'email' | 'sms' = 'email'
+  ) =>
+    api.post<TokenResponse>('/auth/register', {
+      name,
+      email,
+      password,
+      ...(phone_number ? { phone_number } : {}),
+      verification_channel,
+    }),
+
+  verifyOtp: (email: string, otp: string) =>
+    api.post('/auth/verify-otp', { email, otp }),
 
   login: (email: string, password: string, remember_me = false) =>
     api.post<TokenResponse>('/auth/login', { email, password, remember_me }),
@@ -114,11 +129,20 @@ export const authApi = {
   changePassword: (current_password: string, new_password: string) =>
     api.post('/auth/change-password', { current_password, new_password }),
 
-  forgotPassword: (email: string) =>
-    api.post<{ message: string; dev_reset_token?: string | null }>('/auth/forgot-password', { email }),
+  forgotPassword: (email: string, channel: 'email' | 'sms' = 'email') =>
+    api.post<{
+      message: string;
+      channel: 'email' | 'sms';
+      dev_otp?: string | null;
+      dev_reset_token?: string | null;
+    }>('/auth/forgot-password', { email, channel }),
 
-  resetPassword: (token: string, new_password: string) =>
-    api.post('/auth/reset-password', { token, new_password }),
+  resetPassword: (payload: {
+    email?: string;
+    otp?: string;
+    token?: string;
+    new_password: string;
+  }) => api.post('/auth/reset-password', payload),
 
   uploadAvatar: (file: File) => {
     const form = new FormData();

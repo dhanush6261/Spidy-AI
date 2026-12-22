@@ -12,6 +12,8 @@ const schema = z
   .object({
     name: z.string().min(2, 'Name must be at least 2 characters'),
     email: z.string().email('Invalid email address'),
+    phoneNumber: z.string().optional(),
+    verificationChannel: z.enum(['email', 'sms']),
     password: z
       .string()
       .min(8, 'Password must be at least 8 characters')
@@ -36,11 +38,20 @@ export default function Register() {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
-  } = useForm<FormData>({ resolver: zodResolver(schema) });
+  } = useForm<FormData>({
+    resolver: zodResolver(schema),
+    defaultValues: { verificationChannel: 'email' },
+  });
 
   const onSubmit = async (data: FormData) => {
     try {
-      await authRegister(data.name, data.email, data.password);
+      await authRegister(
+        data.name,
+        data.email,
+        data.password,
+        data.phoneNumber?.trim() || undefined,
+        data.verificationChannel
+      );
       showToast('Account created! Welcome to Spidy AI 🚀', 'success');
       navigate('/dashboard');
     } catch (err: any) {
@@ -95,6 +106,32 @@ export default function Register() {
           {errors.email && (
             <p style={{ fontSize: '0.8rem', color: 'var(--error)', marginTop: 4 }}>{errors.email.message}</p>
           )}
+        </div>
+
+        {/* Mobile Number & OTP Channel */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              Mobile Number (Optional)
+            </label>
+            <input
+              {...register('phoneNumber')}
+              type="tel"
+              className="input"
+              placeholder="+919876543210"
+              autoComplete="tel"
+              id="reg-phone"
+            />
+          </div>
+          <div>
+            <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: 6 }}>
+              Verify OTP Via
+            </label>
+            <select {...register('verificationChannel')} className="input" id="reg-channel">
+              <option value="email">Email (Mail)</option>
+              <option value="sms">Mobile (SMS OTP)</option>
+            </select>
+          </div>
         </div>
 
         {/* Password */}

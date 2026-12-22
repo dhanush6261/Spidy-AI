@@ -76,12 +76,16 @@ class Settings(BaseSettings):
     # ── Rate Limiting ──────────────────────────────────────────────────────────
     RATE_LIMIT_PER_MINUTE: int = 60
 
-    # ── Email (optional, future) ───────────────────────────────────────────────
+    # ── Email & SMS OTP (optional) ─────────────────────────────────────────────
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
     SMTP_USER: str | None = None
     SMTP_PASSWORD: str | None = None
     FROM_EMAIL: str = "noreply@spidy.ai"
+    ENCRYPTION_KEY: str | None = None
+    TWILIO_ACCOUNT_SID: str | None = None
+    TWILIO_AUTH_TOKEN: str | None = None
+    TWILIO_FROM_NUMBER: str | None = None
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":

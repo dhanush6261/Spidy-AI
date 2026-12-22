@@ -14,6 +14,7 @@ import httpx
 from openai import AsyncOpenAI
 
 from app.core.config import settings
+from app.core.security import decrypt_secret
 from app.utils.language import (
     Intent,
     LanguageResult,
@@ -83,7 +84,7 @@ class AIService:
             getattr(profile, "model", None)
             or getattr(setting, "default_model", None)
         )
-        api_key = getattr(setting, "openai_api_key", None) or None
+        api_key = decrypt_secret(getattr(setting, "openai_api_key", None)) or None
         ollama_url = (getattr(setting, "ollama_url", None) or settings.OLLAMA_BASE_URL).rstrip("/")
         api_base = f"{ollama_url}/v1" if provider == "ollama" else settings.OPENAI_API_BASE
         return cls(

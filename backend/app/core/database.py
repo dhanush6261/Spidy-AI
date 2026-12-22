@@ -7,6 +7,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from typing import AsyncGenerator
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -92,6 +93,18 @@ async def get_db_context() -> AsyncGenerator[AsyncSession, None]:
 
 # ── Table Creation ───────────────────────────────────────────────────────────
 async def create_all_tables() -> None:
-    """Create all tables in the database (used on startup for SQLite/dev)."""
+    """Create all tables and ensure additive columns exist on upgrades."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        # Idempotent upgrade for existing SQLite / PostgreSQL deployments
+        dialect = conn.dialect.name
+        if dialect == "postgresql":
+            await conn.execute(
+                text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number VARCHAR(30)")
+            )
+        elif dialect == "sqlite":
+            cols = (await conn.execute(text("PRAGMA table_info(users)"))).fetchall()
+            if not any(row[1] == "phone_number" for row in cols):
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN phone_number VARCHAR(30)")
+                )

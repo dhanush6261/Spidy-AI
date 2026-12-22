@@ -36,6 +36,7 @@ class UserRepository(BaseRepository[User]):
         name: str,
         email: str,
         password_hash: str,
+        phone_number: str | None = None,
         language: str = "en",
     ) -> User:
         """Create a new user and initialize their settings record."""
@@ -43,6 +44,7 @@ class UserRepository(BaseRepository[User]):
             name=name,
             email=email.lower().strip(),
             password_hash=password_hash,
+            phone_number=phone_number.strip() if phone_number else None,
             language=language,
         )
         # Create default settings for the user from configured provider defaults

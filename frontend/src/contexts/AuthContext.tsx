@@ -17,7 +17,13 @@ interface AuthContextValue {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (name: string, email: string, password: string) => Promise<void>;
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    phoneNumber?: string,
+    verificationChannel?: 'email' | 'sms'
+  ) => Promise<void>;
   logout: () => void;
   updateUser: (updates: Partial<User>) => void;
 }
@@ -52,12 +58,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(data.user);
   }, []);
 
-  const register = useCallback(async (name: string, email: string, password: string) => {
-    const { data } = await authApi.register(name, email, password);
-    localStorage.setItem('access_token', data.access_token);
-    localStorage.setItem('refresh_token', data.refresh_token);
-    setUser(data.user);
-  }, []);
+  const register = useCallback(
+    async (
+      name: string,
+      email: string,
+      password: string,
+      phoneNumber?: string,
+      verificationChannel: 'email' | 'sms' = 'email'
+    ) => {
+      const { data } = await authApi.register(
+        name,
+        email,
+        password,
+        phoneNumber,
+        verificationChannel
+      );
+      localStorage.setItem('access_token', data.access_token);
+      localStorage.setItem('refresh_token', data.refresh_token);
+      setUser(data.user);
+    },
+    []
+  );
 
   const logout = useCallback(() => {
     const refresh = localStorage.getItem('refresh_token');

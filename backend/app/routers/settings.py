@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings as app_settings
 from app.core.database import get_db
+from app.core.security import encrypt_secret
 from app.models.setting import Setting
 from app.models.user import User
 from app.routers.auth import get_current_user
@@ -71,8 +72,12 @@ async def update_settings(
         await db.flush()
 
     updates = payload.model_dump(exclude_none=True)
-    if "openai_api_key" in updates and not updates["openai_api_key"].strip():
-        updates.pop("openai_api_key")
+    if "openai_api_key" in updates:
+        raw_key = updates["openai_api_key"].strip()
+        if not raw_key:
+            updates.pop("openai_api_key")
+        else:
+            updates["openai_api_key"] = encrypt_secret(raw_key)
 
     for key, value in updates.items():
         setattr(setting, key, value)

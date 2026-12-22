@@ -4,9 +4,10 @@ Handles register, login, token refresh, logout, profile management.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request, UploadFile, File, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -20,9 +21,13 @@ from app.core.security import (
     create_password_reset_token,
     create_refresh_token,
     decode_token_claims,
+    generate_otp_code,
+    hash_otp,
     hash_password,
+    verify_otp_hash,
     verify_password,
 )
+from app.models.otp_code import OtpCode
 from app.models.revoked_token import RevokedToken, UserTokenVersion
 from app.models.user import User
 from app.repositories.user_repo import UserRepository
@@ -38,7 +43,9 @@ from app.schemas.auth import (
     UserOut,
     UserRegister,
     UserUpdate,
+    VerifyOtpRequest,
 )
+from app.services.notification_service import send_email_otp, send_sms_otp
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -152,8 +159,11 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 # ── Register ─────────────────────────────────────────────────────────────────
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
-    """Register a new user account and return JWT tokens."""
+async def register(
+    payload: UserRegister,
+    db: AsyncSession = Depends(get_db),
+):
+    """Register a new user account, dispatch 6-digit verification OTP, and return JWT tokens."""
     repo = UserRepository(db)
 
     if await repo.email_exists(payload.email):
@@ -166,7 +176,11 @@ async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
         name=payload.name,
         email=payload.email,
         password_hash=hash_password(payload.password),
+        phone_number=payload.phone_number,
     )
+
+    channel = "sms" if (payload.verification_channel == "sms" and user.phone_number) else "email"
+    await _create_and_send_otp(db, user, channel=channel, purpose="register")
 
     logger.info("New user registered: %s", user.email)
     from app.routers.logs import write_log
@@ -175,9 +189,27 @@ async def register(payload: UserRegister, db: AsyncSession = Depends(get_db)):
     return await _issue_token_pair(db, user)
 
 
+@router.post("/verify-otp", status_code=status.HTTP_204_NO_CONTENT)
+async def verify_registration_otp(
+    payload: VerifyOtpRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Verify a user's 6-digit registration OTP."""
+    repo = UserRepository(db)
+    user = await repo.get_by_email(payload.email)
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid verification code")
+
+    await _consume_otp(db, user.id, payload.otp, purpose="register")
+    await repo.update(user.id, is_verified=True)
+
+
 # ── Login (JSON) ──────────────────────────────────────────────────────────────
 @router.post("/login", response_model=TokenResponse)
-async def login(payload: UserLogin, db: AsyncSession = Depends(get_db)):
+async def login(
+    payload: UserLogin,
+    db: AsyncSession = Depends(get_db),
+):
     """Authenticate a user and return JWT access + refresh tokens."""
     repo = UserRepository(db)
     user = await repo.get_by_email(payload.email)
@@ -308,59 +340,120 @@ async def change_password(
     await _bump_token_version(db, current_user.id)
 
 
-# ── Forgot / Reset Password ──────────────────────────────────────────────────
-def _send_reset_email(to_email: str, reset_url: str) -> None:
-    import smtplib
-    from email.message import EmailMessage
+# ── OTP & Forgot / Reset Password ────────────────────────────────────────────
+async def _create_and_send_otp(
+    db: AsyncSession,
+    user: User,
+    *,
+    channel: str,
+    purpose: str,
+) -> str | None:
+    """Create a hashed 6-digit OTP in DB, dispatch via Email or SMS, and return dev_otp outside prod."""
     from app.core.config import settings
 
-    msg = EmailMessage()
-    msg["Subject"] = f"{settings.APP_NAME} — Password Reset"
-    msg["From"] = settings.FROM_EMAIL
-    msg["To"] = to_email
-    msg.set_content(
-        f"Hello,\n\nReset your {settings.APP_NAME} password using the link below (valid for 15 minutes):\n\n"
-        f"{reset_url}\n\nIf you did not request this, you can safely ignore this email."
+    otp = generate_otp_code()
+    salt = str(uuid4())
+    record = OtpCode(
+        user_id=user.id,
+        channel=channel,
+        purpose=purpose,
+        salt=salt,
+        code_hash=hash_otp(otp, salt),
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        attempts=0,
+        used=False,
     )
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-        server.starttls()
-        if settings.SMTP_USER and settings.SMTP_PASSWORD:
-            server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
-        server.send_message(msg)
+    db.add(record)
+    await db.flush()
+
+    delivered = False
+    if channel == "sms" and user.phone_number:
+        delivered = await send_sms_otp(user.phone_number, otp, purpose)
+    elif channel == "email":
+        try:
+            delivered = await send_email_otp(user.email, otp, purpose)
+        except Exception as exc:
+            logger.warning("Failed to send email OTP: %s", exc)
+
+    if not delivered and settings.ENVIRONMENT != "production":
+        return otp
+    return None
+
+
+async def _consume_otp(
+    db: AsyncSession,
+    user_id: str,
+    otp: str,
+    *,
+    purpose: str,
+) -> None:
+    """Verify and consume the latest active 6-digit OTP, locking after 5 failed attempts."""
+    stmt = (
+        select(OtpCode)
+        .where(
+            OtpCode.user_id == user_id,
+            OtpCode.purpose == purpose,
+            OtpCode.used == False,  # noqa: E712
+        )
+        .order_by(OtpCode.created_at.desc())
+        .limit(1)
+    )
+    record = (await db.execute(stmt)).scalar_one_or_none()
+    now = datetime.now(timezone.utc)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired OTP")
+
+    exp = record.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if exp < now or record.attempts >= 5:
+        record.used = True
+        await db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="OTP expired or locked")
+
+    if not verify_otp_hash(otp, record.salt, record.code_hash):
+        record.attempts += 1
+        if record.attempts >= 5:
+            record.used = True
+        await db.commit()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid OTP code")
+
+    record.used = True
+    await db.flush()
 
 
 @router.post("/forgot-password", response_model=ForgotPasswordResponse)
 async def forgot_password(
     payload: ForgotPasswordRequest,
-    request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    """Initiate password reset by sending a time-limited reset token via email (when SMTP is configured)."""
-    import asyncio
+    """Initiate password reset by sending a 6-digit OTP via Email or Mobile SMS."""
     from app.core.config import settings
 
     repo = UserRepository(db)
     user = await repo.get_by_email(payload.email)
+    dev_otp: str | None = None
     dev_token: str | None = None
 
     if user and user.is_active:
-        tv = await _get_token_version(db, user.id)
-        token = create_password_reset_token(user.id, extra_claims={"tv": tv})
-        origin = request.headers.get("origin") or (settings.CORS_ORIGINS[0] if settings.CORS_ORIGINS else "http://localhost:5173")
-        reset_url = f"{origin.rstrip('/')}/reset-password?token={token}"
+        if payload.channel == "sms" and not user.phone_number:
+            return ForgotPasswordResponse(
+                message="If an eligible mobile number is linked to that account, an OTP has been sent.",
+                channel="sms",
+            )
 
-        if settings.SMTP_HOST:
-            try:
-                await asyncio.to_thread(_send_reset_email, user.email, reset_url)
-            except Exception as exc:
-                logger.warning("Failed to send password reset email: %s", exc)
-        elif settings.ENVIRONMENT != "production":
-            dev_token = token
-        else:
-            logger.warning("Password reset requested for %s but SMTP_HOST is not configured", user.email)
+        dev_otp = await _create_and_send_otp(
+            db, user, channel=payload.channel, purpose="reset_password"
+        )
+        if settings.ENVIRONMENT != "production":
+            tv = await _get_token_version(db, user.id)
+            dev_token = create_password_reset_token(user.id, extra_claims={"tv": tv})
 
+    target_label = "mobile number" if payload.channel == "sms" else "email"
     return ForgotPasswordResponse(
-        message="If an account with that email exists, password reset instructions have been sent.",
+        message=f"If an account exists, a 6-digit verification code has been sent to your {target_label}.",
+        channel=payload.channel,
+        dev_otp=dev_otp,
         dev_reset_token=dev_token,
     )
 
@@ -370,23 +463,29 @@ async def reset_password(
     payload: ResetPasswordRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Complete password reset using a valid single-use reset token."""
-    try:
-        claims = await _validate_active_token(db, payload.token, "password_reset")
-        user_id = str(claims["sub"])
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired password reset token",
-        )
-
+    """Complete password reset using a 6-digit OTP (email/SMS) or single-use reset token."""
     repo = UserRepository(db)
-    user = await repo.get_by_id(user_id)
-    if not user or not user.is_active:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset request")
+    if payload.token:
+        try:
+            claims = await _validate_active_token(db, payload.token, "password_reset")
+            user_id = str(claims["sub"])
+        except JWTError:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired password reset token",
+            )
+        user = await repo.get_by_id(user_id)
+        if not user or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid reset request")
+        await _revoke_token_claims(db, claims, "password_reset")
+    else:
+        assert payload.email and payload.otp
+        user = await repo.get_by_email(payload.email)
+        if not user or not user.is_active:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired OTP")
+        await _consume_otp(db, user.id, payload.otp, purpose="reset_password")
 
     await repo.update(user.id, password_hash=hash_password(payload.new_password))
-    await _revoke_token_claims(db, claims, "password_reset")
     await _bump_token_version(db, user.id)
     from app.routers.logs import write_log
     await write_log(db, user_id=user.id, category="auth", action="password_reset", detail=user.email, status_code=204)

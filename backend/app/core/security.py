@@ -4,10 +4,15 @@ JWT creation/verification, password hashing, and token introspection.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
+from cryptography.fernet import Fernet, InvalidToken
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
@@ -25,6 +30,53 @@ def hash_password(plain: str) -> str:
 def verify_password(plain: str, hashed: str) -> bool:
     """Verify a plain password against its bcrypt hash."""
     return _pwd_context.verify(plain, hashed)
+
+
+# ── Encryption at Rest & OTP Hashing ─────────────────────────────────────────
+_ENC_PREFIX = "enc:v1:"
+
+
+def _get_fernet() -> Fernet:
+    raw = (settings.ENCRYPTION_KEY or settings.SECRET_KEY).encode("utf-8")
+    digest = hashlib.sha256(raw).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+def encrypt_secret(plain: str) -> str:
+    """Encrypt a sensitive string (e.g. user API key) for DB storage."""
+    if not plain or plain.startswith(_ENC_PREFIX):
+        return plain
+    token = _get_fernet().encrypt(plain.encode("utf-8")).decode("ascii")
+    return f"{_ENC_PREFIX}{token}"
+
+
+def decrypt_secret(value: str | None) -> str | None:
+    """Decrypt a stored secret, preserving backward compatibility for legacy values."""
+    if not value:
+        return None
+    if not value.startswith(_ENC_PREFIX):
+        return value
+    try:
+        raw_token = value[len(_ENC_PREFIX):].encode("ascii")
+        return _get_fernet().decrypt(raw_token).decode("utf-8")
+    except (InvalidToken, ValueError):
+        return None
+
+
+def generate_otp_code() -> str:
+    """Generate a cryptographically random 6-digit numeric OTP."""
+    return f"{secrets.randbelow(900000) + 100000}"
+
+
+def hash_otp(code: str, salt: str) -> str:
+    """Compute a salted SHA-256 digest of a 6-digit OTP."""
+    return hashlib.sha256(f"{salt}:{code.strip()}".encode("utf-8")).hexdigest()
+
+
+def verify_otp_hash(code: str, salt: str, expected_hash: str) -> bool:
+    """Constant-time verification of a 6-digit OTP against its stored hash."""
+    actual = hash_otp(code, salt)
+    return hmac.compare_digest(actual, expected_hash)
 
 
 # ── Token Helpers ────────────────────────────────────────────────────────────

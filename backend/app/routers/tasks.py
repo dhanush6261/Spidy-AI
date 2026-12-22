@@ -4,6 +4,7 @@ CRUD and automation generation endpoints.
 """
 from __future__ import annotations
 
+import logging
 import re
 from typing import Annotated, Literal
 
@@ -77,10 +78,11 @@ async def generate_automation(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),
         )
-    except Exception as exc:
+    except Exception:
+        logging.getLogger(__name__).exception("Automation generation failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Generation failed: {exc}",
+            detail="Generation failed. Please try again later.",
         )
 
     task = Task(

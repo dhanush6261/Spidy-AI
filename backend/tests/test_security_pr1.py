@@ -229,8 +229,103 @@ async def test_forgot_and_reset_password_flow(client: AsyncClient):
         await client.get("/api/auth/me", headers={"Authorization": f"Bearer {old_access}"})
     ).status_code == 401
 
-    # Login with new password succeeds
+
+@pytest.mark.asyncio
+async def test_api_key_encrypted_at_rest_and_security_headers(client: AsyncClient):
+    from sqlalchemy import select
+    from app.core.database import get_db_context
+    from app.models.setting import Setting
+    from app.services.ai_service import AIService
+
+    email = f"enc_{uuid.uuid4().hex[:8]}@example.com"
+    reg = await client.post(
+        "/api/auth/register",
+        json={"name": "Enc User", "email": email, "password": "Password123"},
+    )
+    assert reg.status_code == 201
+    token = reg.json()["access_token"]
+    user_id = reg.json()["user"]["id"]
+
+    # Security headers present
+    health = await client.get("/health")
+    assert health.headers.get("X-Content-Type-Options") == "nosniff"
+    assert health.headers.get("X-Frame-Options") == "DENY"
+    assert "strict-origin" in (health.headers.get("Referrer-Policy") or "")
+
+    # Save API key -> must be encrypted in DB, decrypted in AIService
+    raw_secret = "gsk_super_secret_test_key_12345"
+    upd = await client.patch(
+        "/api/settings",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"openai_api_key": raw_secret},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["has_openai_api_key"] is True
+
+    async with get_db_context() as db:
+        row = (await db.execute(select(Setting).where(Setting.user_id == user_id))).scalar_one()
+        assert row.openai_api_key is not None
+        assert row.openai_api_key.startswith("enc:v1:")
+        assert raw_secret not in row.openai_api_key
+        ai = AIService.from_user_context(setting=row)
+        assert ai.api_key == raw_secret
+
+
+@pytest.mark.asyncio
+async def test_otp_channels_and_bruteforce_lockout(client: AsyncClient):
+    email = f"otp_{uuid.uuid4().hex[:8]}@example.com"
+    reg = await client.post(
+        "/api/auth/register",
+        json={
+            "name": "OTP User",
+            "email": email,
+            "password": "Password123",
+            "phone_number": "+919876543210",
+            "verification_channel": "sms",
+        },
+    )
+    assert reg.status_code == 201
+    assert reg.json()["user"]["phone_number"] == "+919876543210"
+
+    # Request reset OTP via SMS
+    fp_sms = await client.post(
+        "/api/auth/forgot-password",
+        json={"email": email, "channel": "sms"},
+    )
+    assert fp_sms.status_code == 200
+    assert fp_sms.json()["channel"] == "sms"
+    otp = fp_sms.json()["dev_otp"]
+    assert otp and len(otp) == 6 and otp.isdigit()
+
+    # 5 wrong attempts lock the OTP
+    for _ in range(5):
+        bad = await client.post(
+            "/api/auth/reset-password",
+            json={"email": email, "otp": "000000", "new_password": "NewPassword123"},
+        )
+        assert bad.status_code == 400
+
+    # Even the real OTP is rejected after lockout
+    locked = await client.post(
+        "/api/auth/reset-password",
+        json={"email": email, "otp": otp, "new_password": "NewPassword123"},
+    )
+    assert locked.status_code == 400
+
+    # Request fresh OTP via email and reset password
+    fp_email = await client.post(
+        "/api/auth/forgot-password",
+        json={"email": email, "channel": "email"},
+    )
+    assert fp_email.status_code == 200
+    new_otp = fp_email.json()["dev_otp"]
+    ok = await client.post(
+        "/api/auth/reset-password",
+        json={"email": email, "otp": new_otp, "new_password": "NewPassword123"},
+    )
+    assert ok.status_code == 204
     login_new = await client.post(
-        "/api/auth/login", json={"email": email, "password": "ResetPass123"}
+        "/api/auth/login",
+        json={"email": email, "password": "NewPassword123"},
     )
     assert login_new.status_code == 200
