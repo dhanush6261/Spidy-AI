@@ -4,6 +4,14 @@
 
 🌐 **Live Demo:** https://spidy-ai-seven.vercel.app/
 
+
+## Author & Founder
+
+**M. Dhanush** — *Founder & Lead Full-Stack / AI Engineer*  
+- GitHub: [@dhanush6261](https://github.com/dhanush6261)
+- Project: [Spidy AI](https://github.com/dhanush6261/Spidy-AI) · [Live App](https://spidy-ai-seven.vercel.app/)
+  
+
 ---
 
 ## Key Features
