@@ -329,3 +329,96 @@ async def test_otp_channels_and_bruteforce_lockout(client: AsyncClient):
         json={"email": email, "password": "NewPassword123"},
     )
     assert login_new.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_admin_portal_rbac_approvals_analytics_and_delete(client: AsyncClient):
+    from unittest.mock import patch
+    from app.core.config import settings as app_settings
+
+    admin_email = f"boss_{uuid.uuid4().hex[:8]}@example.com"
+    user_email = f"member_{uuid.uuid4().hex[:8]}@example.com"
+
+    with patch.object(app_settings, "ADMIN_EMAIL", admin_email):
+        reg_admin = await client.post(
+            "/api/auth/register",
+            json={"name": "Boss Admin", "email": admin_email, "password": "Password123"},
+        )
+        assert reg_admin.status_code == 201
+        assert reg_admin.json()["user"]["is_admin"] is True
+
+    reg_user = await client.post(
+        "/api/auth/register",
+        json={"name": "Regular User", "email": user_email, "password": "Password123"},
+    )
+    assert reg_user.status_code == 201
+    user_token = reg_user.json()["access_token"]
+    user_id = reg_user.json()["user"]["id"]
+
+    # Non-admin must be blocked from Admin Login & Admin APIs (403)
+    assert (
+        await client.post("/api/admin/login", json={"email": user_email, "password": "Password123"})
+    ).status_code == 403
+    assert (
+        await client.get("/api/admin/analytics", headers={"Authorization": f"Bearer {user_token}"})
+    ).status_code == 403
+    assert (
+        await client.get("/api/admin/users", headers={"Authorization": f"Bearer {user_token}"})
+    ).status_code == 403
+
+    # Regular user submits an Admin Approval Request
+    req = await client.post(
+        "/api/admin/request-access",
+        json={"email": user_email, "password": "Password123"},
+    )
+    assert req.status_code == 200
+    assert req.json()["status"] == "pending"
+
+    # Admin logs in via dedicated Admin Login
+    adm_login = await client.post(
+        "/api/admin/login",
+        json={"email": admin_email, "password": "Password123"},
+    )
+    assert adm_login.status_code == 200
+    adm_token = adm_login.json()["access_token"]
+    adm_id = adm_login.json()["user"]["id"]
+    adm_headers = {"Authorization": f"Bearer {adm_token}"}
+
+    # Analytics & pending approval queue
+    analytics = await client.get("/api/admin/analytics", headers=adm_headers)
+    assert analytics.status_code == 200
+    assert analytics.json()["kpis"]["pending_approvals"] >= 1
+
+    pending = await client.get("/api/admin/users?filter_by=pending_admin", headers=adm_headers)
+    assert pending.status_code == 200
+    assert any(u["id"] == user_id for u in pending.json())
+
+    # Approve user -> user can now log in to Admin Portal
+    approve = await client.patch(
+        f"/api/admin/users/{user_id}",
+        headers=adm_headers,
+        json={"admin_action": "approve"},
+    )
+    assert approve.status_code == 200
+    assert approve.json()["is_admin"] is True
+
+    promoted_login = await client.post(
+        "/api/admin/login",
+        json={"email": user_email, "password": "Password123"},
+    )
+    assert promoted_login.status_code == 200
+
+    # Admin cannot self-delete
+    assert (await client.delete(f"/api/admin/users/{adm_id}", headers=adm_headers)).status_code == 400
+
+    # Admin deletes user -> user's existing token is immediately revoked
+    del_res = await client.delete(f"/api/admin/users/{user_id}", headers=adm_headers)
+    assert del_res.status_code == 204
+    assert (
+        await client.get("/api/auth/me", headers={"Authorization": f"Bearer {user_token}"})
+    ).status_code == 401
+
+    # Audit logs recorded admin actions
+    logs = await client.get("/api/admin/logs?category=admin", headers=adm_headers)
+    assert logs.status_code == 200
+    assert any(l["action"] == "admin_user_deleted" for l in logs.json())

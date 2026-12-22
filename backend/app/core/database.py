@@ -102,9 +102,17 @@ async def create_all_tables() -> None:
             await conn.execute(
                 text("ALTER TABLE users ADD COLUMN IF NOT EXISTS phone_number VARCHAR(30)")
             )
+            await conn.execute(
+                text("ALTER TABLE users ADD COLUMN IF NOT EXISTS admin_request_status VARCHAR(20) NOT NULL DEFAULT 'none'")
+            )
         elif dialect == "sqlite":
             cols = (await conn.execute(text("PRAGMA table_info(users)"))).fetchall()
-            if not any(row[1] == "phone_number" for row in cols):
+            col_names = {row[1] for row in cols}
+            if "phone_number" not in col_names:
                 await conn.execute(
                     text("ALTER TABLE users ADD COLUMN phone_number VARCHAR(30)")
+                )
+            if "admin_request_status" not in col_names:
+                await conn.execute(
+                    text("ALTER TABLE users ADD COLUMN admin_request_status VARCHAR(20) NOT NULL DEFAULT 'none'")
                 )

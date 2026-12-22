@@ -141,6 +141,14 @@ export default function Login() {
         >
           Create one free
         </Link>
+        <div style={{ marginTop: 10 }}>
+          <Link
+            to="/admin/login"
+            style={{ fontSize: '0.8rem', color: 'var(--text-muted)', textDecoration: 'none' }}
+          >
+            Admin Console →
+          </Link>
+        </div>
       </div>
     </div>
   );

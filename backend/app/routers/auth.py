@@ -157,6 +157,30 @@ async def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
+async def get_current_admin(current_user: CurrentUser) -> User:
+    """Require an authenticated active user with admin privileges."""
+    if not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin privileges required",
+        )
+    return current_user
+
+
+CurrentAdmin = Annotated[User, Depends(get_current_admin)]
+
+
+async def _apply_configured_admin_role(db: AsyncSession, user: User) -> None:
+    """Grant admin role when user's email matches ADMIN_EMAIL env configuration."""
+    from app.core.config import settings
+
+    configured = (settings.ADMIN_EMAIL or "").strip().lower()
+    if configured and user.email.lower() == configured and not user.is_admin:
+        user.is_admin = True
+        user.admin_request_status = "approved"
+        await db.flush()
+
+
 # ── Register ─────────────────────────────────────────────────────────────────
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
@@ -181,6 +205,7 @@ async def register(
 
     channel = "sms" if (payload.verification_channel == "sms" and user.phone_number) else "email"
     await _create_and_send_otp(db, user, channel=channel, purpose="register")
+    await _apply_configured_admin_role(db, user)
 
     logger.info("New user registered: %s", user.email)
     from app.routers.logs import write_log
@@ -226,6 +251,7 @@ async def login(
             detail="Account is disabled. Please contact support.",
         )
 
+    await _apply_configured_admin_role(db, user)
     logger.info("User logged in: %s", user.email)
     from app.routers.logs import write_log
     await write_log(db, user_id=user.id, category="auth", action="user_login", detail=user.email, status_code=200)

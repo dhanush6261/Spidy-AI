@@ -60,6 +60,7 @@ class UserOut(BaseModel):
     is_active: bool
     is_verified: bool
     is_admin: bool
+    admin_request_status: str = "none"
     language: str
     created_at: datetime
     updated_at: datetime

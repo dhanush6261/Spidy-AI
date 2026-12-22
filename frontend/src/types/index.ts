@@ -4,14 +4,71 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  phone_number?: string | null;
   avatar?: string | null;
   bio?: string | null;
   is_active: boolean;
   is_verified: boolean;
   is_admin: boolean;
+  admin_request_status?: string;
   language: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
 }
 
 export interface Profile {
@@ -30,6 +87,61 @@ export interface Profile {
   max_tokens: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
 }
 
 export interface Message {
@@ -55,6 +167,61 @@ export interface Chat {
   updated_at: string;
 }
 
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
+}
+
 export interface ChatListItem {
   id: string;
   user_id: string;
@@ -64,6 +231,61 @@ export interface ChatListItem {
   total_tokens: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
 }
 
 export interface Memory {
@@ -80,6 +302,61 @@ export interface Memory {
   updated_at: string;
 }
 
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
+}
+
 export interface Task {
   id: string;
   user_id: string;
@@ -91,6 +368,61 @@ export interface Task {
   priority: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
 }
 
 export interface Document {
@@ -110,6 +442,61 @@ export interface Document {
   updated_at: string;
 }
 
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
+}
+
 export interface Setting {
   id: string;
   user_id: string;
@@ -125,6 +512,61 @@ export interface Setting {
   auto_title: boolean;
   created_at: string;
   updated_at: string;
+}
+
+export interface AdminUserItem {
+  id: string;
+  name: string;
+  email: string;
+  phone_number?: string | null;
+  is_active: boolean;
+  is_verified: boolean;
+  is_admin: boolean;
+  admin_request_status: string;
+  created_at: string;
+  chats_count: number;
+  documents_count: number;
+  tasks_count: number;
+  memories_count: number;
+}
+
+export interface AdminAnalytics {
+  kpis: {
+    total_users: number;
+    active_users: number;
+    suspended_users: number;
+    verified_users: number;
+    admin_users: number;
+    pending_approvals: number;
+    total_chats: number;
+    total_messages: number;
+    total_documents: number;
+    total_storage_bytes: number;
+    total_tasks: number;
+    total_memories: number;
+  };
+  tasks_by_status: Record<string, number>;
+  documents_by_type: Record<string, number>;
+  recent_users: {
+    id: string;
+    name: string;
+    email: string;
+    is_admin: boolean;
+    is_active: boolean;
+    admin_request_status: string;
+    created_at: string;
+  }[];
+}
+
+export interface AdminAuditLog {
+  id: string;
+  user_id?: string | null;
+  level: string;
+  category: string;
+  action: string;
+  detail?: string | null;
+  status_code?: number | null;
+  created_at: string;
 }
 
 export interface Log {

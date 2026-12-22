@@ -33,6 +33,7 @@ class User(BaseModel):
     is_active: Mapped[bool] = mapped_column(default=True, nullable=False)
     is_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
     is_admin: Mapped[bool] = mapped_column(default=False, nullable=False)
+    admin_request_status: Mapped[str] = mapped_column(String(20), default="none", nullable=False)
     language: Mapped[str] = mapped_column(String(10), default="en", nullable=False)
 
     # ── Relationships ────────────────────────────────────────────────────────

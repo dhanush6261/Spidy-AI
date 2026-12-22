@@ -26,6 +26,7 @@ interface AuthContextValue {
   ) => Promise<void>;
   logout: () => void;
   updateUser: (updates: Partial<User>) => void;
+  setSession: (accessToken: string, refreshToken: string, nextUser: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -95,6 +96,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser((prev) => (prev ? { ...prev, ...updates } : null));
   }, []);
 
+  const setSession = useCallback((accessToken: string, refreshToken: string, nextUser: User) => {
+    localStorage.setItem('access_token', accessToken);
+    localStorage.setItem('refresh_token', refreshToken);
+    setUser(nextUser);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -104,8 +111,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       register,
       logout,
       updateUser,
+      setSession,
     }),
-    [user, isLoading, login, register, logout, updateUser]
+    [user, isLoading, login, register, logout, updateUser, setSession]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

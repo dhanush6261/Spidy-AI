@@ -91,7 +91,7 @@ def create_application() -> FastAPI:
         )
 
     # ── Routers ──────────────────────────────────────────────────────────────
-    from app.routers import auth, chat, files, logs, memory, profile, settings as settings_router, tasks
+    from app.routers import admin, auth, chat, files, logs, memory, profile, settings as settings_router, tasks
 
     app.include_router(auth.router,             prefix="/api/auth",     tags=["Authentication"])
     app.include_router(profile.router,          prefix="/api/profile",  tags=["Profiles"])
@@ -101,6 +101,7 @@ def create_application() -> FastAPI:
     app.include_router(tasks.router,            prefix="/api/tasks",    tags=["Tasks"])
     app.include_router(settings_router.router,  prefix="/api/settings", tags=["Settings"])
     app.include_router(logs.router,             prefix="/api/logs",     tags=["Logs"])
+    app.include_router(admin.router,            prefix="/api/admin",    tags=["Admin"])
 
     # Serve only public user avatars (never private uploaded documents)
     avatars_dir = settings.uploads_path / "avatars"

@@ -303,6 +303,30 @@ export const taskApi = {
   delete: (id: string) => api.delete(`/tasks/${id}`),
 };
 
+// ── Admin API ───────────────────────────────────────────────────────────────
+export const adminApi = {
+  login: (email: string, password: string) =>
+    api.post<TokenResponse>('/admin/login', { email, password }),
+
+  requestAccess: (email: string, password: string) =>
+    api.post<{ message: string; status: string }>('/admin/request-access', { email, password }),
+
+  analytics: () => api.get('/admin/analytics'),
+
+  users: (params?: { q?: string; filter_by?: string }) =>
+    api.get('/admin/users', { params }),
+
+  updateUser: (
+    userId: string,
+    payload: { is_active?: boolean; is_admin?: boolean; admin_action?: 'approve' | 'reject' }
+  ) => api.patch(`/admin/users/${userId}`, payload),
+
+  deleteUser: (userId: string) => api.delete(`/admin/users/${userId}`),
+
+  logs: (params?: { category?: string; level?: string; limit?: number }) =>
+    api.get('/admin/logs', { params }),
+};
+
 // ── Files ─────────────────────────────────────────────────────────────────────
 export const fileApi = {
   list: (params?: { skip?: number; limit?: number }) =>
