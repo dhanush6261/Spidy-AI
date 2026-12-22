@@ -447,9 +447,16 @@ body {
   .main-layout { margin-left: 0; width: 100%; }
   .page-container { padding: 14px; }
 
-  .auth-shell { grid-template-columns: 1fr !important; }
-  .auth-brand-panel { display: none !important; }
-  .auth-form-panel { padding: 24px 18px !important; }
+  .auth-shell {
+    grid-template-columns: 1fr !important;
+    min-height: 100vh;
+    height: auto !important;
+    overflow-y: auto;
+  }
+  .auth-brand-panel {
+    padding: 32px 20px !important;
+  }
+  .auth-form-panel { padding: 28px 18px 40px !important; }
 
   .responsive-grid-2,
   .responsive-grid-4,
