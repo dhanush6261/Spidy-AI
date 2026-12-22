@@ -1,6 +1,6 @@
 // Spidy AI — Dedicated Admin Console Layout (isolated from User App)
 import { Navigate, Outlet, useNavigate } from 'react-router-dom';
-import { ShieldCheck, LogOut, Sun, Moon } from 'lucide-react';
+import { ShieldCheck, LogOut, Sun, Moon, MessageSquare } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { authApi } from '@/services/api';
@@ -76,6 +76,15 @@ export default function AdminLayout() {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <a
+            href="/dashboard"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-ghost"
+            style={{ textDecoration: 'none', fontSize: '0.82rem' }}
+          >
+            <MessageSquare size={15} /> AI Workspace
+          </a>
           <button
             type="button"
             className="btn-ghost"
