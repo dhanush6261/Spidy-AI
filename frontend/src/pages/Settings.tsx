@@ -10,8 +10,11 @@ import type { Setting } from '@/types';
 
 const MODELS = [
   'qwen2.5-coder:7b',
+  'openai/gpt-oss-120b',
+  'openai/gpt-oss-20b',
   'llama-3.3-70b-versatile',
   'llama-3.1-8b-instant',
+  'gemini-2.5-flash',
   'gemini-2.0-flash',
   'gpt-4o',
   'gpt-4o-mini',
