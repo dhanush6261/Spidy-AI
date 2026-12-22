@@ -58,7 +58,7 @@ function ProfileForm({ initial, onSave, onCancel }: ProfileFormProps) {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+      <div className="responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
         <div>
           <label style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', display: 'block', marginBottom: 4 }}>Profile Name *</label>
           <input className="input" placeholder="e.g. Work Assistant" value={name} onChange={(e) => setName(e.target.value)} />

@@ -17,15 +17,20 @@ export default function AuthLayout() {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'grid',
-      gridTemplateColumns: '1fr 1fr',
-      background: 'var(--bg-primary)',
-    }}>
+    <div
+      className="auth-shell"
+      style={{
+        minHeight: '100vh',
+        display: 'grid',
+        gridTemplateColumns: '1fr 1fr',
+        background: 'var(--bg-primary)',
+      }}
+    >
       {/* Left Panel — Branding */}
-      <div style={{
-        background: 'linear-gradient(135deg, #1a0533 0%, #0d1117 50%, #0a1628 100%)',
+      <div
+        className="auth-brand-panel"
+        style={{
+          background: 'linear-gradient(135deg, #1a0533 0%, #0d1117 50%, #0a1628 100%)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -81,13 +86,16 @@ export default function AuthLayout() {
       </div>
 
       {/* Right Panel — Auth Form */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '48px',
-        background: 'var(--bg-primary)',
-      }}>
+      <div
+        className="auth-form-panel"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '48px',
+          background: 'var(--bg-primary)',
+        }}
+      >
         <div style={{ width: '100%', maxWidth: 420 }}>
           <Outlet />
         </div>

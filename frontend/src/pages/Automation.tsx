@@ -188,7 +188,7 @@ export default function AutomationPage() {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: activeTool ? '280px 1fr' : 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
+      <div className="split-auto-grid" style={{ display: 'grid', gridTemplateColumns: activeTool ? '280px 1fr' : 'repeat(auto-fill, minmax(200px, 1fr))', gap: 16 }}>
         {/* Tool Grid / Tool List */}
         {!activeTool ? (
           TOOLS.map((tool) => (
@@ -228,7 +228,7 @@ export default function AutomationPage() {
             </div>
 
             {/* Active Tool Panel */}
-            <div style={{ display: 'grid', gridTemplateColumns: result ? '1fr 1fr' : '1fr', gap: 16 }}>
+            <div className="split-auto-inner" style={{ display: 'grid', gridTemplateColumns: result ? '1fr 1fr' : '1fr', gap: 16 }}>
               {/* Input Form */}
               <div className="card">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>

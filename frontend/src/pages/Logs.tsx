@@ -100,9 +100,9 @@ export default function LogsPage() {
           <p>No logs found for selected filters</p>
         </div>
       ) : (
-        <div style={{
+        <div className="logs-scroll-wrap" style={{
           background: 'var(--bg-secondary)', borderRadius: 12,
-          border: '1px solid var(--border)', overflow: 'hidden',
+          border: '1px solid var(--border)',
         }}>
           {/* Header */}
           <div style={{

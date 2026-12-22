@@ -157,7 +157,7 @@ export default function DocumentsPage() {
         </p>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: selectedDoc ? '1fr 380px' : '1fr', gap: 16 }}>
+      <div className="split-docs-grid" style={{ display: 'grid', gridTemplateColumns: selectedDoc ? '1fr 380px' : '1fr', gap: 16 }}>
         {/* Document List */}
         <div>
           {loading ? (

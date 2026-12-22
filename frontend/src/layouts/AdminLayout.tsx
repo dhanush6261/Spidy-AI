@@ -37,6 +37,7 @@ export default function AdminLayout() {
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-primary)' }}>
       {/* Dedicated Top Admin Bar */}
       <header
+        className="admin-header"
         style={{
           height: 60,
           borderBottom: '1px solid var(--border)',
