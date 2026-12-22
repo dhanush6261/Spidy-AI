@@ -48,6 +48,7 @@ class MemoryOut(BaseModel):
 
 class MemorySearchRequest(BaseModel):
     query: str = Field(..., min_length=1)
+    profile_id: str | None = None
     category: str | None = None
     memory_type: str | None = None
     limit: int = Field(10, ge=1, le=50)

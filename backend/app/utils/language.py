@@ -83,14 +83,29 @@ def _tanglish_score(words: list[str]) -> float:
     return hits / len(words)
 
 
+def _clean_phrase(text: str) -> str:
+    """Lowercase and strip punctuation for whole-utterance intent matching."""
+    cleaned = re.sub(r"[^\w\s\u0C00-\u0C7F]", " ", text.lower())
+    return " ".join(cleaned.split())
+
+
 def _detect_intent(normalised: str) -> Intent:
-    if any(g in normalised for g in _EN_GREETINGS | _TE_GREETINGS):
-        return Intent.GREETING
-    if any(f in normalised for f in _EN_FAREWELLS | _TE_FAREWELLS):
-        return Intent.FAREWELL
-    if any(t in normalised for t in _EN_THANKS | _TE_THANKS):
-        return Intent.THANKS
-    if "?" in normalised or normalised.startswith(("what", "how", "why", "when", "where", "who", "which", "em ", "ela ", "enti")):
+    cleaned = _clean_phrase(normalised)
+    words = cleaned.split()
+
+    # Only short-circuit to canned intents when the message is a short standalone
+    # greeting/farewell/thanks (prevents "which", "this", "security", "support" hijacks).
+    if words and len(words) <= 4 and "?" not in normalised:
+        if cleaned in (_EN_GREETINGS | _TE_GREETINGS):
+            return Intent.GREETING
+        if cleaned in (_EN_FAREWELLS | _TE_FAREWELLS):
+            return Intent.FAREWELL
+        if cleaned in (_EN_THANKS | _TE_THANKS):
+            return Intent.THANKS
+
+    if "?" in normalised or (
+        words and words[0] in {"what", "how", "why", "when", "where", "who", "which", "em", "ela", "enti"}
+    ):
         return Intent.QUESTION
     return Intent.GENERAL
 

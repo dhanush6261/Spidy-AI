@@ -1,6 +1,6 @@
 // Spidy AI — 404 Not Found Page
 import { useNavigate } from 'react-router-dom';
-import { Home, Bot } from 'lucide-react';
+import { Home } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 export default function NotFound() {

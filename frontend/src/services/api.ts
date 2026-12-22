@@ -29,48 +29,55 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-// ── Response Interceptor: auto-refresh token ────────────────────────────────
-let _refreshing = false;
-let _queue: Array<(token: string) => void> = [];
+// ── Response Interceptor: single-flight token refresh ────────────────────────
+let _refreshPromise: Promise<string> | null = null;
+
+async function refreshAccessToken(): Promise<string> {
+  if (_refreshPromise) return _refreshPromise;
+
+  const refresh = localStorage.getItem('refresh_token');
+  if (!refresh) {
+    _logout();
+    throw new Error('No refresh token available');
+  }
+
+  _refreshPromise = axios
+    .post<TokenResponse>(
+      `${BASE_URL}/auth/refresh`,
+      { refresh_token: refresh },
+      { timeout: 15000 }
+    )
+    .then(({ data }) => {
+      localStorage.setItem('access_token', data.access_token);
+      localStorage.setItem('refresh_token', data.refresh_token);
+      return data.access_token;
+    })
+    .catch((err) => {
+      _logout();
+      throw err;
+    })
+    .finally(() => {
+      _refreshPromise = null;
+    });
+
+  return _refreshPromise;
+}
 
 api.interceptors.response.use(
   (res) => res,
   async (error: AxiosError) => {
-    const original = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
+    const original = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
 
-    if (error.response?.status === 401 && !original._retry) {
+    if (error.response?.status === 401 && original && !original._retry) {
       original._retry = true;
-      const refresh = localStorage.getItem('refresh_token');
-      if (!refresh) {
-        _logout();
-        return Promise.reject(error);
-      }
-
-      if (_refreshing) {
-        return new Promise((resolve) => {
-          _queue.push((token) => {
-            original.headers!.Authorization = `Bearer ${token}`;
-            resolve(api(original));
-          });
-        });
-      }
-
-      _refreshing = true;
       try {
-        const { data } = await axios.post<TokenResponse>(`${BASE_URL}/auth/refresh`, {
-          refresh_token: refresh,
-        });
-        localStorage.setItem('access_token', data.access_token);
-        localStorage.setItem('refresh_token', data.refresh_token);
-        _queue.forEach((cb) => cb(data.access_token));
-        _queue = [];
-        original.headers!.Authorization = `Bearer ${data.access_token}`;
+        const newToken = await refreshAccessToken();
+        if (original.headers) {
+          original.headers.Authorization = `Bearer ${newToken}`;
+        }
         return api(original);
-      } catch {
-        _logout();
-        return Promise.reject(error);
-      } finally {
-        _refreshing = false;
+      } catch (refreshErr) {
+        return Promise.reject(refreshErr);
       }
     }
     return Promise.reject(error);
@@ -80,7 +87,9 @@ api.interceptors.response.use(
 function _logout() {
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
-  window.location.href = '/login';
+  if (window.location.pathname !== '/login') {
+    window.location.href = '/login';
+  }
 }
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
@@ -93,6 +102,9 @@ export const authApi = {
 
   refresh: (refresh_token: string) =>
     api.post<TokenResponse>('/auth/refresh', { refresh_token }),
+
+  logout: (refresh_token?: string | null) =>
+    api.post('/auth/logout', refresh_token ? { refresh_token } : {}),
 
   getMe: () => api.get<User>('/auth/me'),
 
@@ -152,15 +164,21 @@ export async function streamMessage(
   profile_id?: string,
   onChunk?: (chunk: string) => void
 ): Promise<string> {
-  const token = localStorage.getItem('access_token');
-  const response = await fetch(`${BASE_URL}/chat/${chatId}/send`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ content, profile_id, stream: true }),
-  });
+  const sendFetch = (authToken: string | null) =>
+    fetch(`${BASE_URL}/chat/${chatId}/send`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      },
+      body: JSON.stringify({ content, profile_id, stream: true }),
+    });
+
+  let response = await sendFetch(localStorage.getItem('access_token'));
+  if (response.status === 401) {
+    const newToken = await refreshAccessToken();
+    response = await sendFetch(newToken);
+  }
 
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}`);
@@ -169,20 +187,50 @@ export async function streamMessage(
   const reader = response.body!.getReader();
   const decoder = new TextDecoder();
   let fullText = '';
+  let buffer = '';
+
+  const processEvent = (eventBlock: string): boolean => {
+    const dataLines = eventBlock
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data: '))
+      .map((line) => line.slice(6));
+
+    if (dataLines.length === 0) return false;
+    const rawData = dataLines.join('\n');
+    if (rawData === '[DONE]') return true;
+
+    let chunk = rawData;
+    try {
+      const parsed = JSON.parse(rawData) as { delta?: string; error?: string };
+      if (typeof parsed.error === 'string') {
+        chunk = parsed.error;
+      } else if (typeof parsed.delta === 'string') {
+        chunk = parsed.delta;
+      }
+    } catch {
+      // Fallback for plain-text SSE payloads
+    }
+
+    fullText += chunk;
+    onChunk?.(chunk);
+    return false;
+  };
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    const raw = decoder.decode(value);
-    const lines = raw.split('\n');
-    for (const line of lines) {
-      if (line.startsWith('data: ')) {
-        const chunk = line.slice(6);
-        if (chunk === '[DONE]') break;
-        fullText += chunk;
-        onChunk?.(chunk);
-      }
+    buffer += decoder.decode(value, { stream: true });
+
+    const events = buffer.split(/\r?\n\r?\n/);
+    buffer = events.pop() ?? '';
+    for (const evt of events) {
+      if (processEvent(evt)) return fullText;
     }
+  }
+
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    processEvent(buffer);
   }
 
   return fullText;
@@ -240,6 +288,18 @@ export const fileApi = {
   delete: (id: string) => api.delete(`/files/${id}`),
 
   downloadUrl: (id: string) => `${BASE_URL}/files/${id}/download`,
+
+  download: async (id: string, filename: string) => {
+    const res = await api.get<Blob>(`/files/${id}/download`, { responseType: 'blob' });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };
 
 // ── Settings ──────────────────────────────────────────────────────────────────

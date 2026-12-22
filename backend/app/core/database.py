@@ -24,15 +24,25 @@ class Base(DeclarativeBase):
     pass
 
 
+def normalize_database_url(url: str) -> str:
+    """Ensure Render/Heroku postgres:// or postgresql:// URLs use asyncpg."""
+    if url.startswith("postgres://"):
+        return "postgresql+asyncpg://" + url[len("postgres://"):]
+    if url.startswith("postgresql://") and "+asyncpg" not in url.split("://", 1)[0]:
+        return "postgresql+asyncpg://" + url[len("postgresql://"):]
+    return url
+
+
 # ── Engine ──────────────────────────────────────────────────────────────────
 def _create_engine() -> AsyncEngine:
+    db_url = normalize_database_url(settings.DATABASE_URL)
     connect_args: dict = {}
     # SQLite requires check_same_thread=False for async usage
-    if "sqlite" in settings.DATABASE_URL:
+    if "sqlite" in db_url:
         connect_args["check_same_thread"] = False
 
     return create_async_engine(
-        settings.DATABASE_URL,
+        db_url,
         echo=settings.DEBUG,
         pool_pre_ping=True,
         connect_args=connect_args,

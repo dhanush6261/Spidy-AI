@@ -14,8 +14,8 @@ from app.core.database import get_db
 from app.models.task import Task
 from app.models.user import User
 from app.routers.auth import get_current_user
-from app.schemas.task import TaskCreate, TaskOut, TaskUpdate
-from app.services.ai_service import AIService
+from app.schemas.task import AutomationGenerateRequest, TaskCreate, TaskOut, TaskUpdate
+from app.services.ai_service import AIService, AIServiceError
 from app.services.automation_service import AutomationService
 
 router = APIRouter()
@@ -33,34 +33,48 @@ async def create_task(
     db.add(task)
     await db.flush()
     await db.refresh(task)
+    from app.routers.logs import write_log
+    await write_log(db, user_id=current_user.id, category="task", action="automation_generated", detail=task_type, status_code=201)
     return TaskOut.model_validate(task)
 
 
 @router.post("/generate", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
 async def generate_automation(
-    payload: dict,
+    payload: AutomationGenerateRequest,
     current_user: CurrentUser,
     db: AsyncSession = Depends(get_db),
 ):
     """
     Generate AI automation output (proposal, resume, invoice, etc.).
-
-    Body: { "task_type": "proposal", "params": { ... }, "title": "..." }
     """
-    task_type = payload.get("task_type")
-    params = payload.get("params", {})
-    title = payload.get("title", f"AI {task_type.replace('_', ' ').title()}")
+    task_type = payload.task_type
+    params = payload.params
+    title = payload.title or f"AI {task_type.replace('_', ' ').title()}"
 
-    if not task_type:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="task_type is required")
-
-    ai = AIService()
+    from app.models.setting import Setting
+    setting_res = await db.execute(select(Setting).where(Setting.user_id == current_user.id))
+    user_setting = setting_res.scalar_one_or_none()
+    ai = AIService.from_user_context(setting=user_setting)
     automation = AutomationService(ai)
 
     try:
         result = await automation.generate(task_type, params)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except AIServiceError as exc:
+        failed_task = Task(
+            user_id=current_user.id,
+            title=title,
+            task_type=task_type,
+            result=str(exc),
+            status="failed",
+        )
+        db.add(failed_task)
+        await db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        )
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -77,6 +91,8 @@ async def generate_automation(
     db.add(task)
     await db.flush()
     await db.refresh(task)
+    from app.routers.logs import write_log
+    await write_log(db, user_id=current_user.id, category="task", action="automation_generated", detail=task_type, status_code=201)
     return TaskOut.model_validate(task)
 
 

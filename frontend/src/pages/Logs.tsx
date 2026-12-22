@@ -1,5 +1,5 @@
 // Spidy AI — Logs Page
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollText, RefreshCw, Filter } from 'lucide-react';
 import { logsApi } from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
@@ -19,7 +19,7 @@ export default function LogsPage() {
   const [level, setLevel] = useState('all');
   const [category, setCategory] = useState('all');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const { data } = await logsApi.list({
@@ -30,9 +30,9 @@ export default function LogsPage() {
       setLogs(data);
     } catch { showToast('Failed to load logs', 'error'); }
     finally { setLoading(false); }
-  };
+  }, [level, category, showToast]);
 
-  useEffect(() => { load(); }, [level, category]);
+  useEffect(() => { load(); }, [load]);
 
   return (
     <div className="page-container">

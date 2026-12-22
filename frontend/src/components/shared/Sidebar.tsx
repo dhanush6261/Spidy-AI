@@ -31,7 +31,13 @@ const BOTTOM_ITEMS: NavItem[] = [
   { to: '/logs',     icon: <ScrollText size={18} />, label: 'Logs'   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({
+  mobileOpen = false,
+  onCloseMobile,
+}: {
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -39,7 +45,7 @@ export default function Sidebar() {
 
   return (
     <motion.aside
-      className="sidebar"
+      className={`sidebar ${mobileOpen ? 'open' : ''}`}
       animate={{ width: collapsed ? 64 : 260 }}
       transition={{ duration: 0.2, ease: 'easeInOut' }}
       style={{ overflow: 'hidden' }}
@@ -89,6 +95,7 @@ export default function Sidebar() {
           <NavLink
             key={item.to}
             to={item.to}
+            onClick={onCloseMobile}
             className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}
             title={collapsed ? item.label : undefined}
             style={{ justifyContent: collapsed ? 'center' : 'flex-start' }}
@@ -119,6 +126,7 @@ export default function Sidebar() {
           <NavLink
             key={item.to}
             to={item.to}
+            onClick={onCloseMobile}
             className={({ isActive }) => `sidebar-nav-item ${isActive ? 'active' : ''}`}
             title={collapsed ? item.label : undefined}
             style={{ justifyContent: collapsed ? 'center' : 'flex-start' }}

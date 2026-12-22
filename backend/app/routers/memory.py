@@ -7,9 +7,11 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.models.profile import Profile
 from app.models.user import User
 from app.routers.auth import get_current_user
 from app.schemas.memory import MemoryCreate, MemoryOut, MemorySearchRequest, MemoryUpdate
@@ -26,6 +28,16 @@ async def create_memory(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new memory item."""
+    if payload.profile_id is not None:
+        stmt = select(Profile.id).where(
+            Profile.id == payload.profile_id,
+            Profile.user_id == current_user.id,
+            Profile.is_deleted == False,  # noqa: E712
+        )
+        res = await db.execute(stmt)
+        if res.scalar_one_or_none() is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Profile not found")
+
     service = MemoryService(db)
     memory = await service.create_memory(
         user_id=current_user.id,
@@ -68,6 +80,7 @@ async def search_memories(
     results = await service.search_memories(
         current_user.id,
         payload.query,
+        profile_id=payload.profile_id,
         category=payload.category,
         memory_type=payload.memory_type,
         limit=payload.limit,

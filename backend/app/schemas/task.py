@@ -2,13 +2,20 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 
 TaskStatus = Literal["todo", "in_progress", "done", "failed"]
 TaskType = Literal["manual", "proposal", "resume", "invoice", "meeting_notes", "email", "blog", "linkedin"]
+AutomationType = Literal["proposal", "resume", "invoice", "meeting_notes", "email", "blog", "linkedin"]
+
+
+class AutomationGenerateRequest(BaseModel):
+    task_type: AutomationType
+    params: dict[str, Any] = Field(default_factory=dict)
+    title: str | None = Field(None, max_length=500)
 
 
 class TaskCreate(BaseModel):

@@ -7,7 +7,20 @@ import { useToast } from '@/contexts/ToastContext';
 import type { Profile } from '@/types';
 
 const EMOJIS = ['🤖', '💼', '💻', '🎓', '👤', '🎯', '📊', '✍️', '🔬', '🏆'];
-const MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo', 'gpt-4', 'llama3.2', 'llama3.1', 'mistral', 'codellama'];
+const MODELS = [
+  'qwen2.5-coder:7b',
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'gemini-2.0-flash',
+  'gpt-4o',
+  'gpt-4o-mini',
+  'gpt-3.5-turbo',
+  'gpt-4',
+  'llama3.2',
+  'llama3.1',
+  'mistral',
+  'codellama',
+];
 
 interface ProfileFormProps {
   initial?: Partial<Profile>;
@@ -23,7 +36,7 @@ function ProfileForm({ initial, onSave, onCancel }: ProfileFormProps) {
   const [provider, setProvider] = useState(initial?.ai_provider ?? 'ollama');
   const [emoji, setEmoji] = useState(initial?.avatar_emoji ?? '🤖');
   const [temperature, setTemperature] = useState(initial?.temperature ?? 0.7);
-  const [maxTokens, setMaxTokens] = useState(initial?.max_tokens ?? 2048);
+  const [maxTokens] = useState(initial?.max_tokens ?? 2048);
   const [memoryEnabled, setMemoryEnabled] = useState(initial?.memory_enabled ?? true);
   const [saving, setSaving] = useState(false);
 

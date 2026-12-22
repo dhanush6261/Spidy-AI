@@ -1,5 +1,5 @@
 // Spidy AI — Memory Page
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Plus, Search, Brain, Trash2, Edit2, X, Check, Loader2 } from 'lucide-react';
 import { memoryApi } from '@/services/api';
@@ -77,15 +77,15 @@ export default function MemoryPage() {
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Memory | null>(null);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       const { data } = await memoryApi.list();
       setMemories(data);
     } catch { showToast('Failed to load memories', 'error'); }
     finally { setLoading(false); }
-  };
+  }, [showToast]);
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [load]);
 
   useEffect(() => {
     let list = memories;

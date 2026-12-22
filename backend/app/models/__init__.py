@@ -7,8 +7,10 @@ from app.models.task import Task
 from app.models.document import Document
 from app.models.setting import Setting
 from app.models.log import Log
+from app.models.revoked_token import RevokedToken, UserTokenVersion
 
 __all__ = [
     "User", "Profile", "Chat", "Message",
     "Memory", "Task", "Document", "Setting", "Log",
+    "RevokedToken", "UserTokenVersion",
 ]

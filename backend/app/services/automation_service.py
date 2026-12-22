@@ -147,6 +147,14 @@ Guidelines:
 """
 
 
+def _render_template(template: str, values: dict[str, object]) -> str:
+    """Safely substitute {key} placeholders without failing on braces inside user values."""
+    rendered = template
+    for key, val in values.items():
+        rendered = rendered.replace(f"{{{key}}}", str(val if val is not None else ""))
+    return rendered
+
+
 class AutomationService:
     """Generates professional documents using AI with structured prompt templates."""
 
@@ -176,92 +184,92 @@ class AutomationService:
         )
 
     async def _generate_proposal(self, p: dict) -> str:
-        prompt = _PROPOSAL_PROMPT.format(
-            job_title=p.get("job_title", "Software Developer"),
-            job_description=p.get("job_description", ""),
-            skills=p.get("skills", ""),
-            experience=p.get("experience", ""),
-            budget=p.get("budget", "As discussed"),
-        )
+        prompt = _render_template(_PROPOSAL_PROMPT, {
+            "job_title": p.get("job_title", "Software Developer"),
+            "job_description": p.get("job_description", ""),
+            "skills": p.get("skills", ""),
+            "experience": p.get("experience", ""),
+            "budget": p.get("budget", "As discussed"),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You are an expert Upwork proposal writer. Follow instructions exactly.",
         )
 
     async def _generate_resume(self, p: dict) -> str:
-        prompt = _RESUME_PROMPT.format(
-            name=p.get("name", ""),
-            target_role=p.get("target_role", ""),
-            experience=p.get("experience", ""),
-            skills=p.get("skills", ""),
-            education=p.get("education", ""),
-            achievements=p.get("achievements", ""),
-        )
+        prompt = _render_template(_RESUME_PROMPT, {
+            "name": p.get("name", ""),
+            "target_role": p.get("target_role", ""),
+            "experience": p.get("experience", ""),
+            "skills": p.get("skills", ""),
+            "education": p.get("education", ""),
+            "achievements": p.get("achievements", ""),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You are a professional resume writer. Output clean Markdown.",
         )
 
     async def _generate_invoice(self, p: dict) -> str:
-        prompt = _INVOICE_PROMPT.format(
-            invoice_number=p.get("invoice_number", "INV-001"),
-            date=p.get("date", ""),
-            client_name=p.get("client_name", ""),
-            freelancer_name=p.get("freelancer_name", ""),
-            services=p.get("services", ""),
-            payment_terms=p.get("payment_terms", "Net 30"),
-            payment_details=p.get("payment_details", ""),
-        )
+        prompt = _render_template(_INVOICE_PROMPT, {
+            "invoice_number": p.get("invoice_number", "INV-001"),
+            "date": p.get("date", ""),
+            "client_name": p.get("client_name", ""),
+            "freelancer_name": p.get("freelancer_name", ""),
+            "services": p.get("services", ""),
+            "payment_terms": p.get("payment_terms", "Net 30"),
+            "payment_details": p.get("payment_details", ""),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You create professional invoices in Markdown format.",
         )
 
     async def _generate_meeting_notes(self, p: dict) -> str:
-        prompt = _MEETING_NOTES_PROMPT.format(
-            title=p.get("title", "Team Meeting"),
-            date=p.get("date", ""),
-            attendees=p.get("attendees", ""),
-            notes=p.get("notes", ""),
-        )
+        prompt = _render_template(_MEETING_NOTES_PROMPT, {
+            "title": p.get("title", "Team Meeting"),
+            "date": p.get("date", ""),
+            "attendees": p.get("attendees", ""),
+            "notes": p.get("notes", ""),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You are a professional meeting notes writer.",
         )
 
     async def _generate_email(self, p: dict) -> str:
-        prompt = _EMAIL_PROMPT.format(
-            recipient=p.get("recipient", ""),
-            subject=p.get("subject", ""),
-            context=p.get("context", ""),
-            tone=p.get("tone", "professional"),
-        )
+        prompt = _render_template(_EMAIL_PROMPT, {
+            "recipient": p.get("recipient", ""),
+            "subject": p.get("subject", ""),
+            "context": p.get("context", ""),
+            "tone": p.get("tone", "professional"),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You write professional emails.",
         )
 
     async def _generate_blog(self, p: dict) -> str:
-        prompt = _BLOG_PROMPT.format(
-            title=p.get("title", ""),
-            topic=p.get("topic", ""),
-            audience=p.get("audience", "general readers"),
-            tone=p.get("tone", "informative"),
-            key_points=p.get("key_points", ""),
-            word_count=p.get("word_count", 800),
-        )
+        prompt = _render_template(_BLOG_PROMPT, {
+            "title": p.get("title", ""),
+            "topic": p.get("topic", ""),
+            "audience": p.get("audience", "general readers"),
+            "tone": p.get("tone", "informative"),
+            "key_points": p.get("key_points", ""),
+            "word_count": p.get("word_count", 800),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You are an expert blog writer. Output clean, engaging Markdown.",
         )
 
     async def _generate_linkedin(self, p: dict) -> str:
-        prompt = _LINKEDIN_PROMPT.format(
-            topic=p.get("topic", ""),
-            industry=p.get("industry", "Technology"),
-            key_message=p.get("key_message", ""),
-            tone=p.get("tone", "professional"),
-        )
+        prompt = _render_template(_LINKEDIN_PROMPT, {
+            "topic": p.get("topic", ""),
+            "industry": p.get("industry", "Technology"),
+            "key_message": p.get("key_message", ""),
+            "tone": p.get("tone", "professional"),
+        })
         return await self._ai.chat(
             [{"role": "user", "content": prompt}],
             system_prompt="You create viral LinkedIn posts.",

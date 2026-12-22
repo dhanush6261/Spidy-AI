@@ -8,7 +8,19 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import type { Setting } from '@/types';
 
-const MODELS = ['gpt-4o', 'gpt-4o-mini', 'gpt-3.5-turbo', 'gpt-4', 'llama3.2', 'llama3.1', 'mistral'];
+const MODELS = [
+  'qwen2.5-coder:7b',
+  'llama-3.3-70b-versatile',
+  'llama-3.1-8b-instant',
+  'gemini-2.0-flash',
+  'gpt-4o',
+  'gpt-4o-mini',
+  'gpt-3.5-turbo',
+  'gpt-4',
+  'llama3.2',
+  'llama3.1',
+  'mistral',
+];
 
 export default function SettingsPage() {
   const { user, updateUser } = useAuth();
@@ -170,7 +182,7 @@ export default function SettingsPage() {
             <input
               className="input"
               type="password"
-              placeholder="sk-…"
+              placeholder={settings.has_openai_api_key ? 'API key saved (enter new key to replace)' : 'sk-… / gsk_…'}
               value={(settings as any).openai_api_key ?? ''}
               onChange={(e) => setSettings({ ...settings, ...{ openai_api_key: e.target.value } } as Setting)}
             />
