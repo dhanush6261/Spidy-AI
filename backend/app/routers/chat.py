@@ -178,8 +178,10 @@ async def send_message(
         )
 
     ai = _build_ai_service(profile, user_setting)
-    should_auto_title = len(chat.messages) == 0 and (
-        user_setting.auto_title if user_setting else True
+    should_auto_title = (
+        (len(chat.messages) == 0 or chat.title == "New Conversation")
+        and (user_setting.auto_title if user_setting else True)
+        and len(payload.content.strip()) > 4
     )
 
     # ── Streaming response ────────────────────────────────────────────────────
@@ -207,8 +209,6 @@ async def send_message(
                 error_text = f"⚠️ Error: {exc}"
                 yield f"data: {json.dumps({'error': error_text})}\n\n"
             finally:
-                yield "data: [DONE]\n\n"
-
                 full_response = error_text if had_error and error_text else "".join(collected)
                 if full_response or had_error:
                     await _persist_exchange(
@@ -220,6 +220,7 @@ async def send_message(
                     )
                 if should_auto_title and not had_error:
                     await _auto_title_bg(chat_id, ai, payload.content)
+                yield "data: [DONE]\n\n"
 
         return StreamingResponse(
             event_generator(),

@@ -293,9 +293,13 @@ class AIService:
                 model=self.model,
                 messages=[{"role": "system", "content": "You are a title generator. Return only the title text."}, *prompt],
                 temperature=0.3,
-                max_tokens=20,
+                max_tokens=60,
             )
-            title = response.choices[0].message.content or ""
-            return title.strip().strip('"').strip("'")[:100] or "New Conversation"
+            title = (response.choices[0].message.content or "").strip().strip('"').strip("'")
+            if title:
+                return title[:100]
         except Exception:
-            return "New Conversation"
+            pass
+        words = user_message.strip().split()[:6]
+        fallback = " ".join(words).rstrip("?.!,:")
+        return (fallback[:60] if fallback else "New Conversation")

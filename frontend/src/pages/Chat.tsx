@@ -9,7 +9,7 @@ import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark, oneLight } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import {
   Send, Plus, Copy, Check, Trash2,
-  Bot, User, MessageSquare, Loader2,
+  Bot, User, MessageSquare, Loader2, Mic, MicOff,
 } from 'lucide-react';
 import { chatApi, streamMessage } from '@/services/api';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -233,6 +233,8 @@ export default function ChatPage() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [loadingChat, setLoadingChat] = useState(false);
   const [mobileListOpen, setMobileListOpen] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -342,9 +344,56 @@ export default function ChatPage() {
         prev.map((m) => m.id === assistantMsg.id ? { ...m, streaming: false } : m)
       );
       setIsStreaming(false);
-      // Update chat title in sidebar
-      chatApi.list({ limit: 50 }).then(({ data }) => setChats(data)).catch(() => {});
+      // Update chat title in sidebar & active header
+      chatApi.list({ limit: 50 }).then(({ data }) => {
+        setChats(data);
+        const updated = data.find((c) => c.id === chatId);
+        if (updated) {
+          setActiveChat((prev) => (prev ? { ...prev, title: updated.title } : prev));
+        }
+      }).catch(() => {});
     }
+  };
+
+  const toggleVoiceInput = () => {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      setIsListening(false);
+      return;
+    }
+
+    const SpeechRecognitionCtor =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognitionCtor) {
+      showToast('Voice typing is not supported in this browser. Try Chrome or Edge.', 'error');
+      return;
+    }
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.lang = 'en-US';
+    recognition.interimResults = true;
+    recognition.continuous = false;
+
+    const baseInput = input.trim();
+    recognition.onresult = (event: any) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript;
+      }
+      const nextText = baseInput ? `${baseInput} ${transcript.trim()}` : transcript.trim();
+      setInput(nextText);
+    };
+    recognition.onerror = () => {
+      setIsListening(false);
+      showToast('Microphone permission denied or unavailable', 'error');
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+    };
+
+    recognitionRef.current = recognition;
+    setIsListening(true);
+    recognition.start();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -520,6 +569,24 @@ export default function ChatPage() {
                 }}
                 rows={1}
               />
+              <button
+                type="button"
+                onClick={toggleVoiceInput}
+                disabled={isStreaming}
+                id="chat-mic"
+                title={isListening ? 'Stop voice typing' : 'Voice to text'}
+                aria-label={isListening ? 'Stop voice typing' : 'Voice to text'}
+                style={{
+                  width: 38, height: 38, borderRadius: 10, border: 'none',
+                  background: isListening ? 'rgba(239, 68, 68, 0.16)' : 'var(--bg-tertiary)',
+                  color: isListening ? '#ef4444' : 'var(--text-secondary)',
+                  cursor: isStreaming ? 'not-allowed' : 'pointer',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  flexShrink: 0, transition: 'all 0.15s',
+                }}
+              >
+                {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+              </button>
               <button
                 onClick={handleSend}
                 disabled={!input.trim() || isStreaming}
